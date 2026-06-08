@@ -1,0 +1,178 @@
+
+
+  
+    Save as .antigravity/skills.yaml in project root.
+    Antigravity IDE 2.0 auto-loads this file when the project is opened.
+  
+
+  # .antigravity/skills.yaml
+# VaaS Project Skills for Antigravity IDE 2.0
+# Auto-loaded on project open
+
+skills:
+
+  - id: vaas-cf-worker-handler
+    name: "CF Worker Route Handler"
+    description: >
+      Creates a Cloudflare Worker route handler following VaaS conventions:
+      structured error handling, tenant context extraction, typed Response.
+    triggers: ["create worker", "new api endpoint", "add route"]
+    rules:
+      - "Always extract requestId = crypto.randomUUID() at handler start"
+      - "Always wrap in try/catch returning structured error Response"
+      - "Always call extractTenantContext(request, env) early"
+      - "Return Response.json({ data, requestId }) for success"
+      - "Return Response.json({ error, code, requestId }, {status}) for errors"
+      - "Log using logger from packages/utils — not console.log"
+
+  - id: vaas-provider-module
+    name: "Provider Module"
+    description: >
+      Creates a new AI provider module (bidi, STT, LLM, or TTS) following
+      VaaS plug-n-play interface. Zero shared logic with other modules.
+    triggers: ["new provider", "add provider", "create provider module"]
+    checklist:
+      - "Implement ConversationPipeline or STTModule/LLMModule/TTSModule interface"
+      - "Include error-map.ts for provider-specific error translation"
+      - "Export PROVIDER_VOICES constant if TTS/bidi module"
+      - "Implement healthCheck() → HealthStatus"
+      - "Handle streaming for audio and text (never buffer full response)"
+      - "No imports from other provider modules"
+      - "Register in apps/worker/src/providers/registry.ts"
+      - "Add README.md describing provider-specific config options"
+
+  - id: vaas-drizzle-query
+    name: "Drizzle DB Query"
+    description: >
+      Generates type-safe Drizzle query with tenant isolation, using
+      Neon HTTP driver compatible with CF Workers.
+    triggers: ["query database", "db query", "database operation"]
+    rules:
+      - "Import table definitions from packages/schema/src"
+      - "Always include .where(eq(table.tenantId, tenantCtx.tenantId))"
+      - "Use neon() HTTP driver — never pg TCP pool (CF Workers incompatible)"
+      - "Wrap in try/catch, re-throw as typed DatabaseError"
+      - "Never raw SQL for tenant isolation — use Drizzle where clauses"
+    template: |
+      import { db } from '../db/client';
+      import { [table] } from 'packages/schema/src';
+      import { eq, and } from 'drizzle-orm';
+
+      const result = await db
+        .select()
+        .from([table])
+        .where(and(
+          eq([table].tenantId, tenantCtx.tenantId),
+          // additional conditions
+        ));
+
+  - id: vaas-react-component
+    name: "VaaS React Component"
+    description: >
+      Creates a React component: Tailwind CSS, shadcn/ui, Framer Motion,
+      strict TypeScript props. No inline styles except CSS variables.
+    triggers: ["new component", "create component", "add ui"]
+    rules:
+      - "Tailwind classes only — no inline styles except CSS custom properties"
+      - "Base primitives from shadcn/ui (Button, Card, Dialog, etc.)"
+      - "Framer Motion (motion.div) for any animation"
+      - "Explicit TypeScript props interface — no implicit any"
+      - "Zustand store for cross-component state — avoid prop drilling >2 levels"
+      - "Loading: Skeleton from shadcn/ui"
+      - "Errors: Alert from shadcn/ui with destructive variant"
+
+  - id: vaas-rag-operation
+    name: "RAG Pipeline Operation"
+    description: >
+      Implements RAG using CF Vectorize + BGE-M3 embeddings via Workers AI.
+      Hybrid search with tenant+bot metadata filtering.
+    triggers: ["rag search", "vector search", "knowledge base query"]
+    rules:
+      - "Use env.AI.run('@cf/baai/bge-m3') for embeddings (free)"
+      - "Use env.KNOWLEDGE_VECTORIZE binding for vector operations"
+      - "Always filter by tenantId AND botId in Vectorize metadata filter"
+      - "Return top-K with similarity threshold (default: K=5, threshold=0.65)"
+      - "Emit rag_hit/rag_miss analytics event via ctx.waitUntil"
+      - "Log retrieval latency and scores for analytics"
+
+  - id: vaas-mcp-tool
+    name: "MCP Tool Definition"
+    description: >
+      Creates a new built-in MCP tool: JSON Schema input, guardrail check,
+      audit log, timeout handling, LLM-friendly error responses.
+    triggers: ["new tool", "add mcp tool", "create integration"]
+    checklist:
+      - "JSON Schema inputSchema (compatible with LLM function calling)"
+      - "Input validated against schema before execution"
+      - "guardrails.checkToolCall() called before execution"
+      - "Audit log entry via auditLog.record() after execution"
+      - "Promise.race([execution, timeout(10_000)]) for timeout"
+      - "Error response: descriptive string, not stack trace (LLM reads this)"
+      - "Register in apps/worker/src/mcp/builtin-tools.ts"
+
+  - id: vaas-analytics-event
+    name: "Analytics Event Emission"
+    description: >
+      Emits structured analytics event to CF Queues. Always non-blocking
+      via ctx.waitUntil. Never awaited in hot path.
+    triggers: ["emit event", "analytics event", "track usage"]
+    template: |
+      // Non-blocking — never await this in the hot path
+      ctx.waitUntil(
+        env.ANALYTICS_QUEUE.send({
+          type: '[EventType]',
+          tenantId: tenantCtx.tenantId,
+          botId: tenantCtx.botId,
+          sessionId: tenantCtx.sessionId,
+          timestamp: Date.now(),
+          metadata: {
+            // event-specific fields
+          }
+        } satisfies SessionEvent)
+      );
+
+  - id: vaas-error-types
+    name: "VaaS Error Types"
+    description: >
+      Standard VaaS error hierarchy with typed errors, HTTP status codes,
+      and structured logging.
+    triggers: ["error handling", "typed error", "error class"]
+    template: |
+      class VaaSError extends Error {
+        constructor(
+          message: string,
+          public readonly code: string,
+          public readonly statusCode: number = 500,
+          public readonly details?: unknown
+        ) { super(message); this.name = 'VaaSError'; }
+      }
+      class TenantNotFoundError   extends VaaSError { ... // 404 }
+      class ProviderError         extends VaaSError { ... // 502 }
+      class RateLimitError        extends VaaSError { ... // 429 }
+      class InvalidAPIKeyError    extends VaaSError { ... // 401 }
+      class GuardrailViolationError extends VaaSError { ... // 422 }
+      class ToolTimeoutError       extends VaaSError { ... // 504 }
+      class DatabaseError          extends VaaSError { ... // 500 }
+
+  - id: vaas-deployment-check
+    name: "Pre-Deployment Checklist"
+    description: >
+      Runs through pre-deployment verification before creating a PR or
+      suggesting a merge to main.
+    triggers: ["ready to deploy", "create pr", "pre-deploy"]
+    checklist:
+      - "pnpm turbo type-check passes (zero TypeScript errors)"
+      - "No hardcoded API keys, tenant IDs, or secrets in diff"
+      - "New DB tables added to packages/schema/src/index.ts"
+      - "pnpm --filter worker db:generate run after schema changes"
+      - "New provider modules registered in providers/registry.ts"
+      - "wrangler.toml updated if new CF bindings added"
+      - "New CF secrets documented in .env.example (keys only, no values)"
+      - "PR description includes: what changed + how to test + CF preview URL"
+      - "Google Doc spec updated if architecture changed"
+
+  
+
+  
+
+  

@@ -1,0 +1,2394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VaaS — Architecture & Implementation Specification v3.0</title>
+  <style>
+    /* ── Reset & Base ─────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    :root {
+      --blue-900: #0f172a;
+      --blue-800: #1e3a5f;
+      --blue-600: #2563eb;
+      --blue-500: #3b82f6;
+      --blue-100: #dbeafe;
+      --blue-50:  #eff6ff;
+      --green-600: #16a34a;
+      --green-100: #dcfce7;
+      --amber-600: #d97706;
+      --amber-100: #fef3c7;
+      --red-600:   #dc2626;
+      --red-100:   #fee2e2;
+      --gray-900: #111827;
+      --gray-700: #374151;
+      --gray-600: #4b5563;
+      --gray-400: #9ca3af;
+      --gray-200: #e5e7eb;
+      --gray-100: #f3f4f6;
+      --gray-50:  #f9fafb;
+      --white:    #ffffff;
+      --font-sans: 'Google Sans', 'Segoe UI', system-ui, sans-serif;
+      --font-mono: 'Google Sans Mono', 'Fira Code', 'Cascadia Code', monospace;
+      --sidebar-w: 280px;
+      --max-content: 860px;
+    }
+
+    html { scroll-behavior: smooth; font-size: 16px; }
+
+    body {
+      font-family: var(--font-sans);
+      color: var(--gray-900);
+      background: var(--gray-50);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* ── Sidebar Navigation ───────────────────────────────────── */
+    #sidebar {
+      width: var(--sidebar-w);
+      min-width: var(--sidebar-w);
+      background: var(--blue-900);
+      color: #cbd5e1;
+      height: 100vh;
+      position: sticky;
+      top: 0;
+      overflow-y: auto;
+      padding: 0 0 2rem 0;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #sidebar-header {
+      background: var(--blue-800);
+      padding: 1.25rem 1.25rem 1rem;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+
+    #sidebar-header .logo {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--white);
+      letter-spacing: -0.5px;
+    }
+
+    #sidebar-header .logo span { color: var(--blue-500); }
+
+    #sidebar-header .version {
+      font-size: 0.7rem;
+      color: var(--gray-400);
+      margin-top: 0.2rem;
+      font-family: var(--font-mono);
+    }
+
+    #sidebar nav { padding: 0.75rem 0; flex: 1; }
+
+    .nav-section-label {
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: #64748b;
+      padding: 0.85rem 1.25rem 0.3rem;
+    }
+
+    #sidebar nav a {
+      display: block;
+      padding: 0.42rem 1.25rem 0.42rem 1.5rem;
+      font-size: 0.82rem;
+      color: #94a3b8;
+      text-decoration: none;
+      border-left: 3px solid transparent;
+      transition: all 0.15s ease;
+      line-height: 1.4;
+    }
+
+    #sidebar nav a:hover,
+    #sidebar nav a.active {
+      color: var(--white);
+      background: rgba(59,130,246,0.12);
+      border-left-color: var(--blue-500);
+    }
+
+    #sidebar nav a.sub {
+      padding-left: 2.25rem;
+      font-size: 0.78rem;
+      color: #64748b;
+    }
+
+    #sidebar nav a.sub:hover { color: #94a3b8; }
+
+    #sidebar-footer {
+      padding: 1rem 1.25rem;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      font-size: 0.72rem;
+      color: #475569;
+    }
+
+    /* ── Main Content ─────────────────────────────────────────── */
+    #main {
+      flex: 1;
+      min-width: 0;
+      padding: 2.5rem 3rem 5rem;
+    }
+
+    .content-wrapper {
+      max-width: var(--max-content);
+      margin: 0 auto;
+    }
+
+    /* ── Doc Header ───────────────────────────────────────────── */
+    .doc-header {
+      background: linear-gradient(135deg, var(--blue-900) 0%, var(--blue-800) 100%);
+      color: var(--white);
+      border-radius: 12px;
+      padding: 2.5rem 2.5rem 2rem;
+      margin-bottom: 2.5rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .doc-header::before {
+      content: '';
+      position: absolute;
+      top: -40px; right: -40px;
+      width: 200px; height: 200px;
+      background: rgba(59,130,246,0.15);
+      border-radius: 50%;
+    }
+
+    .doc-header .tag {
+      display: inline-block;
+      background: rgba(59,130,246,0.3);
+      border: 1px solid rgba(59,130,246,0.5);
+      color: #93c5fd;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.2rem 0.7rem;
+      border-radius: 20px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 0.75rem;
+    }
+
+    .doc-header h1 {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      line-height: 1.2;
+      margin-bottom: 0.5rem;
+      position: relative;
+    }
+
+    .doc-header h1 .accent { color: var(--blue-500); }
+
+    .doc-header .subtitle {
+      color: #93c5fd;
+      font-size: 0.95rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+
+    .meta-item {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 8px;
+      padding: 0.6rem 0.9rem;
+    }
+
+    .meta-item .label {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #64748b;
+      margin-bottom: 0.2rem;
+    }
+
+    .meta-item .value {
+      font-size: 0.85rem;
+      color: var(--white);
+      font-weight: 600;
+    }
+
+    /* ── Section Headings ─────────────────────────────────────── */
+    h2 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--blue-900);
+      margin: 2.5rem 0 1rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 2px solid var(--blue-100);
+      scroll-margin-top: 1.5rem;
+      letter-spacing: -0.3px;
+    }
+
+    h2 .section-num {
+      color: var(--blue-500);
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      margin-right: 0.5rem;
+    }
+
+    h3 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--gray-900);
+      margin: 1.75rem 0 0.65rem;
+      scroll-margin-top: 1.5rem;
+    }
+
+    h4 {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--gray-700);
+      margin: 1.25rem 0 0.4rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    p { margin-bottom: 0.9rem; color: var(--gray-700); }
+
+    /* ── Code Blocks ──────────────────────────────────────────── */
+    pre {
+      background: var(--blue-900);
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 1.25rem 1.5rem;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      line-height: 1.6;
+      margin: 1rem 0 1.25rem;
+      border: 1px solid rgba(255,255,255,0.06);
+      position: relative;
+    }
+
+    pre .lang-label {
+      position: absolute;
+      top: 0.5rem; right: 0.75rem;
+      font-size: 0.65rem;
+      color: #475569;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.85em;
+      background: var(--blue-50);
+      color: var(--blue-800);
+      padding: 0.1em 0.4em;
+      border-radius: 4px;
+      border: 1px solid var(--blue-100);
+    }
+
+    pre code {
+      background: none;
+      color: inherit;
+      padding: 0;
+      border: none;
+      font-size: inherit;
+    }
+
+    /* Syntax highlight hints */
+    .kw  { color: #93c5fd; }
+    .str { color: #86efac; }
+    .cm  { color: #475569; font-style: italic; }
+    .fn  { color: #fde68a; }
+    .num { color: #f9a8d4; }
+    .typ { color: #67e8f9; }
+
+    /* ── Tables ───────────────────────────────────────────────── */
+    .table-wrap { overflow-x: auto; margin: 1rem 0 1.25rem; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+
+    thead th {
+      background: var(--blue-900);
+      color: var(--white);
+      padding: 0.65rem 1rem;
+      text-align: left;
+      font-weight: 600;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    thead th:first-child { border-radius: 8px 0 0 0; }
+    thead th:last-child  { border-radius: 0 8px 0 0; }
+
+    tbody tr { border-bottom: 1px solid var(--gray-200); }
+    tbody tr:nth-child(even) { background: var(--gray-50); }
+    tbody tr:hover { background: var(--blue-50); }
+
+    tbody td {
+      padding: 0.6rem 1rem;
+      color: var(--gray-700);
+      vertical-align: top;
+    }
+
+    /* ── Callout Boxes ────────────────────────────────────────── */
+    .callout {
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      margin: 1rem 0 1.25rem;
+      display: flex;
+      gap: 0.75rem;
+      align-items: flex-start;
+    }
+
+    .callout-icon { font-size: 1.1rem; line-height: 1.65; flex-shrink: 0; }
+
+    .callout-body { flex: 1; }
+
+    .callout-body strong {
+      display: block;
+      font-size: 0.85rem;
+      margin-bottom: 0.2rem;
+    }
+
+    .callout-body p { font-size: 0.85rem; margin: 0; }
+
+    .callout.info    { background: var(--blue-50);  border-left: 4px solid var(--blue-500); }
+    .callout.success { background: var(--green-100); border-left: 4px solid var(--green-600); }
+    .callout.warn    { background: var(--amber-100); border-left: 4px solid var(--amber-600); }
+    .callout.danger  { background: var(--red-100);   border-left: 4px solid var(--red-600); }
+
+    .callout.info    .callout-body strong { color: var(--blue-600); }
+    .callout.success .callout-body strong { color: var(--green-600); }
+    .callout.warn    .callout-body strong { color: var(--amber-600); }
+    .callout.danger  .callout-body strong { color: var(--red-600); }
+
+    /* ── Pill / Badge ─────────────────────────────────────────── */
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.6rem;
+      border-radius: 20px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .badge-blue   { background: var(--blue-100);  color: var(--blue-800); }
+    .badge-green  { background: var(--green-100); color: var(--green-600); }
+    .badge-amber  { background: var(--amber-100); color: var(--amber-600); }
+    .badge-red    { background: var(--red-100);   color: var(--red-600); }
+    .badge-gray   { background: var(--gray-200);  color: var(--gray-700); }
+
+    /* ── Decision Matrix ──────────────────────────────────────── */
+    .decision-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+
+    .decision-card {
+      border-radius: 10px;
+      padding: 1.1rem 1.25rem;
+      border: 1px solid var(--gray-200);
+    }
+
+    .decision-card.yes { border-color: #86efac; background: #f0fdf4; }
+    .decision-card.no  { border-color: #fca5a5; background: #fff5f5; }
+
+    .decision-card h4 { margin-top: 0; }
+
+    /* ── Phase Cards ──────────────────────────────────────────── */
+    .phase-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 1rem;
+      margin: 1rem 0 1.5rem;
+    }
+
+    .phase-card {
+      background: var(--white);
+      border: 1px solid var(--gray-200);
+      border-radius: 10px;
+      padding: 1.1rem;
+      position: relative;
+    }
+
+    .phase-card .phase-num {
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--blue-500);
+      margin-bottom: 0.3rem;
+    }
+
+    .phase-card h4 {
+      font-size: 0.9rem;
+      margin: 0 0 0.5rem;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    .phase-card ul {
+      font-size: 0.8rem;
+      color: var(--gray-600);
+      padding-left: 1.1rem;
+    }
+
+    .phase-card ul li { margin-bottom: 0.2rem; }
+
+    /* ── Cost Analysis Cards ──────────────────────────────────── */
+    .cost-card {
+      background: var(--white);
+      border: 1px solid var(--gray-200);
+      border-radius: 12px;
+      overflow: hidden;
+      margin: 1.25rem 0;
+    }
+
+    .cost-card-header {
+      background: var(--blue-900);
+      color: var(--white);
+      padding: 1rem 1.25rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .cost-card-header h4 {
+      color: var(--white);
+      margin: 0;
+      text-transform: none;
+      letter-spacing: 0;
+      font-size: 0.95rem;
+    }
+
+    .cost-card-header .price-big {
+      font-size: 1.4rem;
+      font-weight: 800;
+      color: #86efac;
+      font-family: var(--font-mono);
+    }
+
+    .cost-card-body { padding: 1.1rem 1.25rem; }
+
+    .cost-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.35rem 0;
+      border-bottom: 1px solid var(--gray-100);
+      font-size: 0.84rem;
+    }
+
+    .cost-line:last-child { border-bottom: none; }
+
+    .cost-line .label { color: var(--gray-600); }
+
+    .cost-line .amount {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--gray-900);
+    }
+
+    .cost-line.total {
+      font-weight: 700;
+      font-size: 0.92rem;
+      border-top: 2px solid var(--gray-200);
+      margin-top: 0.25rem;
+      padding-top: 0.5rem;
+    }
+
+    .cost-line.total .label { color: var(--gray-900); }
+
+    .cost-bar {
+      height: 6px;
+      background: var(--gray-200);
+      border-radius: 3px;
+      margin: 0.75rem 0;
+      overflow: hidden;
+    }
+
+    .cost-bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.6s ease;
+    }
+
+    /* ── Stack Summary Table ──────────────────────────────────── */
+    .stack-table td:first-child {
+      font-weight: 600;
+      color: var(--gray-700);
+      white-space: nowrap;
+    }
+
+    /* ── TOC ──────────────────────────────────────────────────── */
+    .toc-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.4rem 2rem;
+      margin: 1rem 0;
+    }
+
+    .toc-item {
+      display: flex;
+      align-items: baseline;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      color: var(--blue-600);
+      text-decoration: none;
+      padding: 0.2rem 0;
+    }
+
+    .toc-item:hover { text-decoration: underline; }
+
+    .toc-num {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--gray-400);
+      flex-shrink: 0;
+    }
+
+    /* ── Checklist ────────────────────────────────────────────── */
+    .checklist { list-style: none; padding: 0; margin: 0.75rem 0; }
+
+    .checklist li {
+      display: flex;
+      gap: 0.5rem;
+      align-items: flex-start;
+      font-size: 0.85rem;
+      color: var(--gray-700);
+      margin-bottom: 0.35rem;
+    }
+
+    .checklist li::before {
+      content: '☐';
+      color: var(--blue-500);
+      flex-shrink: 0;
+      font-size: 1rem;
+      line-height: 1.2;
+    }
+
+    .checklist li.done::before { content: '✅'; }
+    .checklist li.block::before { content: '🚫'; }
+
+    /* ── Separator ────────────────────────────────────────────── */
+    hr {
+      border: none;
+      border-top: 1px solid var(--gray-200);
+      margin: 2rem 0;
+    }
+
+    /* ── Utility ──────────────────────────────────────────────── */
+    .text-mono { font-family: var(--font-mono); font-size: 0.85em; }
+    .text-muted { color: var(--gray-400); font-size: 0.82rem; }
+    .mt-sm { margin-top: 0.5rem; }
+    .mt-md { margin-top: 1rem; }
+
+    ul, ol { padding-left: 1.5rem; margin-bottom: 0.9rem; }
+    li { margin-bottom: 0.25rem; font-size: 0.9rem; color: var(--gray-700); }
+
+    /* ── Print ────────────────────────────────────────────────── */
+    @media print {
+      #sidebar { display: none; }
+      #main { padding: 1rem; }
+      pre { font-size: 0.72rem; }
+    }
+
+    /* ── Responsive ───────────────────────────────────────────── */
+    @media (max-width: 900px) {
+      #sidebar { display: none; }
+      #main { padding: 1.5rem 1.25rem; }
+      .toc-grid { grid-template-columns: 1fr; }
+      .decision-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════════════
+     SIDEBAR
+══════════════════════════════════════════════════════════════ -->
+<nav id="sidebar">
+  <div id="sidebar-header">
+    <div class="logo">V<span>aa</span>S</div>
+    <div class="version">Architecture Spec v3.0 · Jun 2026</div>
+  </div>
+
+  <nav>
+    <div class="nav-section-label">Document</div>
+    <a href="#toc">Table of Contents</a>
+    <a href="#collab">Collaboration Setup</a>
+
+    <div class="nav-section-label">Part I — Architecture</div>
+    <a href="#s1">1. Executive Summary</a>
+    <a href="#s2">2. Assumptions & Questions</a>
+    <a href="#s3">3. System Overview</a>
+    <a href="#s4">4. CF Voice Agent Integration</a>
+    <a href="#s5">5. Multi-Tenancy Design</a>
+    <a href="#s6">6. Infrastructure (Cloudflare)</a>
+    <a href="#s7">7. Pipeline Architecture</a>
+    <a href="#s8">8. Provider Module System</a>
+    <a href="#s9">9. RAG & Knowledge Base</a>
+    <a href="#s10">10. Integration Layer (MCP)</a>
+    <a href="#s11">11. Bot Configuration</a>
+    <a href="#s12">12. Branding & Widget</a>
+    <a href="#s13">13. BYOK & Key Management</a>
+    <a href="#s14">14. Data Architecture</a>
+    <a href="#s15">15. Security Architecture</a>
+    <a href="#s16">16. Observability</a>
+    <a href="#s17">17. Billing & Plans</a>
+    <a href="#s18">18. Onboarding Flow</a>
+
+    <div class="nav-section-label">Part II — Implementation</div>
+    <a href="#s19">19. MVP / PoC Plan</a>
+    <a href="#s20" class="sub">20. Phase 1 — Voice/Text</a>
+    <a href="#s21" class="sub">21. Phase 2 — Bot Config</a>
+    <a href="#s22" class="sub">22. Phase 3 — RAG</a>
+    <a href="#s23" class="sub">23. Phase 4 — MCP</a>
+    <a href="#s24">24. CF-Only Test Strategy</a>
+    <a href="#s25">25. GitHub + CI/CD</a>
+    <a href="#s26">26. DB Schema (Drizzle)</a>
+    <a href="#s27">27. Roadmap</a>
+    <a href="#s28">28. Risk Register</a>
+
+    <div class="nav-section-label">Appendices</div>
+    <a href="#app-a">A. Pakistan Cost Analysis</a>
+    <a href="#app-b">B. Antigravity Harness Prompt</a>
+    <a href="#app-c">C. Antigravity Skills</a>
+    <a href="#app-d">D. Technology Stack Summary</a>
+    <a href="#app-e">E. Google Collab Guide</a>
+  </nav>
+
+  <div id="sidebar-footer">
+    VaaS · Confidential<br/>
+    Last updated: 07 Jun 2026
+  </div>
+</nav>
+
+<!-- ══════════════════════════════════════════════════════════════
+     MAIN CONTENT
+══════════════════════════════════════════════════════════════ -->
+<main id="main">
+<div class="content-wrapper">
+
+  <!-- Doc Header -->
+  <div class="doc-header">
+    <div class="tag">Confidential — Internal Architecture</div>
+    <h1>V<span class="accent">aa</span>S
+      <span style="font-weight:300;font-size:1.3rem;">·</span>
+      Voice as a Service</h1>
+    <p class="subtitle">
+      Architecture, Implementation &amp; Cost Specification — Consolidated
+    </p>
+    <div class="meta-grid">
+      <div class="meta-item">
+        <div class="label">Version</div>
+        <div class="value">3.0</div>
+      </div>
+      <div class="meta-item">
+        <div class="label">Date</div>
+        <div class="value">07 Jun 2026</div>
+      </div>
+      <div class="meta-item">
+        <div class="label">Status</div>
+        <div class="value">Active Draft</div>
+      </div>
+      <div class="meta-item">
+        <div class="label">Supersedes</div>
+        <div class="value">v1.0, v2.0</div>
+      </div>
+      <div class="meta-item">
+        <div class="label">Phase</div>
+        <div class="value">MVP Phase 1</div>
+      </div>
+      <div class="meta-item">
+        <div class="label">Classification</div>
+        <div class="value">Internal</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Collaboration Notice ──────────────────────────────────── -->
+  <div class="callout info" id="collab">
+    <div class="callout-icon">📝</div>
+    <div class="callout-body">
+      <strong>Collaboration &amp; Review</strong>
+      <p>
+        This document is the <strong>canonical source of truth</strong>.
+        The authoritative editable version lives in
+        <strong>Google Docs</strong> (link pinned in Google Chat Space
+        <em>#vaas-architecture</em>). This HTML is the published/rendered
+        form, auto-generated from Docs via the export workflow described
+        in <a href="#app-e">Appendix E</a>.
+        To comment or suggest changes: open the Google Doc and use
+        <em>Insert → Comment</em> (<kbd>Ctrl+Alt+M</kbd>).
+        GitHub Issues are used for implementation-level tasks;
+        see <a href="#app-e">Appendix E</a> for the GitHub ↔ Google
+        Sheets issue mirror setup.
+      </p>
+    </div>
+  </div>
+
+  <!-- ── Table of Contents ─────────────────────────────────────── -->
+  <h2 id="toc"><span class="section-num">§</span>Table of Contents</h2>
+  <div class="toc-grid">
+    <a class="toc-item" href="#s1"><span class="toc-num">01</span>Executive Summary</a>
+    <a class="toc-item" href="#s2"><span class="toc-num">02</span>Clarifying Questions &amp; Assumptions</a>
+    <a class="toc-item" href="#s3"><span class="toc-num">03</span>System Architecture Overview</a>
+    <a class="toc-item" href="#s4"><span class="toc-num">04</span>CF Voice Agent Integration</a>
+    <a class="toc-item" href="#s5"><span class="toc-num">05</span>Multi-Tenancy Design</a>
+    <a class="toc-item" href="#s6"><span class="toc-num">06</span>Infrastructure (Cloudflare-First)</a>
+    <a class="toc-item" href="#s7"><span class="toc-num">07</span>Pipeline Architecture</a>
+    <a class="toc-item" href="#s8"><span class="toc-num">08</span>Provider Module System</a>
+    <a class="toc-item" href="#s9"><span class="toc-num">09</span>RAG &amp; Knowledge Base</a>
+    <a class="toc-item" href="#s10"><span class="toc-num">10</span>Backend Integration (MCP)</a>
+    <a class="toc-item" href="#s11"><span class="toc-num">11</span>Bot Configuration &amp; Behavior</a>
+    <a class="toc-item" href="#s12"><span class="toc-num">12</span>Branding &amp; Widget System</a>
+    <a class="toc-item" href="#s13"><span class="toc-num">13</span>BYOK &amp; Key Management</a>
+    <a class="toc-item" href="#s14"><span class="toc-num">14</span>Data Architecture</a>
+    <a class="toc-item" href="#s15"><span class="toc-num">15</span>Security Architecture</a>
+    <a class="toc-item" href="#s16"><span class="toc-num">16</span>Observability &amp; Analytics</a>
+    <a class="toc-item" href="#s17"><span class="toc-num">17</span>Billing &amp; Plans</a>
+    <a class="toc-item" href="#s18"><span class="toc-num">18</span>Onboarding Flow</a>
+    <a class="toc-item" href="#s19"><span class="toc-num">19</span>MVP / PoC Phased Plan</a>
+    <a class="toc-item" href="#s24"><span class="toc-num">24</span>CF-Only Testing Strategy</a>
+    <a class="toc-item" href="#s25"><span class="toc-num">25</span>GitHub Repo &amp; CI/CD</a>
+    <a class="toc-item" href="#s26"><span class="toc-num">26</span>Database Schema (Drizzle)</a>
+    <a class="toc-item" href="#s27"><span class="toc-num">27</span>Implementation Roadmap</a>
+    <a class="toc-item" href="#s28"><span class="toc-num">28</span>Risk Register</a>
+    <a class="toc-item" href="#app-a"><span class="toc-num">A</span>Pakistan Cost Analysis</a>
+    <a class="toc-item" href="#app-b"><span class="toc-num">B</span>Antigravity Harness Prompt</a>
+    <a class="toc-item" href="#app-c"><span class="toc-num">C</span>Antigravity Skills YAML</a>
+    <a class="toc-item" href="#app-d"><span class="toc-num">D</span>Technology Stack Summary</a>
+    <a class="toc-item" href="#app-e"><span class="toc-num">E</span>Google Ecosystem Collab Guide</a>
+  </div>
+
+  <hr/>
+
+  <!-- ════════════════════════════════════════════════════════════
+       PART I — ARCHITECTURE
+  ═════════════════════════════════════════════════════════════ -->
+
+  <h2 id="s1"><span class="section-num">01</span>Executive Summary &amp; Strategic Overview</h2>
+
+  <p>
+    VaaS is a <strong>multi-tenant, white-label, voice and chat bot platform</strong>
+    that enables businesses of all sizes to deploy intelligent, real-time
+    conversational agents powered by state-of-the-art AI — without requiring
+    deep AI or infrastructure expertise.
+  </p>
+
+  <h3>Core Differentiators</h3>
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Differentiator</th><th>Description</th><th>Status</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>CF Voice Agent Native</td><td>Built on Cloudflare's AiAgent + WebRTC — no custom signalling</td><td><span class="badge badge-green">Foundation</span></td></tr>
+      <tr><td>Sub-400ms Voice Latency</td><td>Cloudflare edge PoPs + bidi streaming + speculative RAG</td><td><span class="badge badge-blue">Target</span></td></tr>
+      <tr><td>True Plug-n-Play Providers</td><td>Swap STT/LLM/TTS per-tenant, zero downtime</td><td><span class="badge badge-blue">Design</span></td></tr>
+      <tr><td>BYOK First-Class</td><td>Built into permission and billing model from day 1</td><td><span class="badge badge-blue">Design</span></td></tr>
+      <tr><td>MCP-Native Integration</td><td>First-class Model Context Protocol tool support</td><td><span class="badge badge-amber">Phase 4</span></td></tr>
+      <tr><td>Urdu/Pakistan-Ready</td><td>Google Chirp HD + Gemini Live for South Asia market</td><td><span class="badge badge-blue">Design</span></td></tr>
+      <tr><td>White-Label Ready</td><td>Full CSS theming down to widget level</td><td><span class="badge badge-amber">Phase 2</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Technical Philosophy</h3>
+  <pre><code><span class="cm">┌─────────────────────────────────────────────────────────┐
+│              CORE DESIGN PRINCIPLES                      │
+│                                                          │
+│  1. CF-Native First:  CF Voice Agent as transport layer  │
+│  2. Edge-First:       Process closest to user possible   │
+│  3. Module-First:     Every provider = isolated module   │
+│  4. Tenant-First:     Isolation by default               │
+│  5. Observe-First:    Instrument everything from day one  │
+│  6. Google-Ecosystem: Collab, auth, AI in Google stack   │
+└─────────────────────────────────────────────────────────┘</span></code></pre>
+
+  <hr/>
+
+  <h2 id="s2"><span class="section-num">02</span>Clarifying Questions &amp; Working Assumptions</h2>
+
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>#</th><th>Question</th><th>Working Assumption</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>B1</td><td>B2B-only or also B2C?</td><td>B2B — businesses deploy bots for their end-users</td></tr>
+      <tr><td>B2</td><td>Freemium or paid-only?</td><td>Freemium with usage limits</td></tr>
+      <tr><td>B3</td><td>Revenue model?</td><td>Subscription base + usage overage (hybrid)</td></tr>
+      <tr><td>B4</td><td>Resell AI calls or pass-through?</td><td>Resell by default; BYOK as premium feature</td></tr>
+      <tr><td>B5</td><td>Launch geography?</td><td>Pakistan-first, then global via CF PoPs</td></tr>
+      <tr><td>B6</td><td>Compliance?</td><td>GDPR-ready at launch; SBP guidelines for PK banking</td></tr>
+      <tr><td>T1</td><td>Phone/PSTN at launch?</td><td>Web-first; Twilio/PSTN as Phase 2</td></tr>
+      <tr><td>T2</td><td>Max concurrent sessions?</td><td>100 concurrent MVP; scale to 10k+</td></tr>
+      <tr><td>T3</td><td>Conversation persistence?</td><td>Configurable per tenant (30–180 days)</td></tr>
+      <tr><td>T4</td><td>Local testing?</td><td>NO — CF platform exclusively, preview envs for all testing</td></tr>
+      <tr><td>R1</td><td>Max document size (free)?</td><td>50MB / 10 docs per bot</td></tr>
+      <tr><td>R2</td><td>Supported file types?</td><td>PDF, DOCX, TXT, MD, HTML, XLSX, URL, YouTube</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <hr/>
+
+  <h2 id="s3"><span class="section-num">03</span>System Architecture Overview</h2>
+
+  <pre><code><span class="cm">┌─────────────────────────────────────────────────────────────────────┐
+│                    VaaS HIGH-LEVEL ARCHITECTURE                      │
+│                     (CF Voice Agent at Core)                         │
+│                                                                      │
+│  CLIENT LAYER                                                        │
+│  ┌────────────────────────────────────────────────────────────────┐ │
+│  │  VaaS Widget (Lit Web Component / React)                        │ │
+│  │  └── wraps @cloudflare/agents useVoice() hook                  │ │
+│  │  └── adds: branding, RAG status, tool call indicators,         │ │
+│  │      conversation history, text+voice dual mode                 │ │
+│  └───────────────────────────┬────────────────────────────────────┘ │
+│                              │ WebRTC (CF Voice Agent transport)     │
+│  CF AGENT LAYER (Durable Objects)                                    │
+│  ┌────────────────────────────────────────────────────────────────┐ │
+│  │  VaaSAgent extends AiAgent (@cloudflare/agents)                │ │
+│  │  ├── Tenant context injection + validation                     │ │
+│  │  ├── Pipeline mode routing (Bidi vs 3-Stage)                   │ │
+│  │  ├── Speculative RAG prefetch on voice-start event             │ │
+│  │  ├── MCP tool bridge (CF tools → VaaS MCP hub)                 │ │
+│  │  ├── Guardrail enforcement (pre/post LLM)                      │ │
+│  │  ├── Usage metering (non-blocking via ctx.waitUntil)           │ │
+│  │  └── Session analytics event stream                            │ │
+│  └───────────────────────────┬────────────────────────────────────┘ │
+│                              │                                       │
+│  PROVIDER MODULE LAYER                                               │
+│  ┌────────────────────────────────────────────────────────────────┐ │
+│  │  Pipeline Router → Provider Module Registry                     │ │
+│  │  ┌──────────────┐ ┌──────────────┐ ┌────────────────────────┐  │ │
+│  │  │ Gemini Live  │ │ OpenAI RT    │ │ 3-Stage Pipeline       │  │ │
+│  │  │ Module       │ │ Module       │ │ (STT + LLM + TTS)      │  │ │
+│  │  └──────────────┘ └──────────────┘ └────────────────────────┘  │ │
+│  └────────────────────────────────────────────────────────────────┘ │
+│                                                                      │
+│  DATA / SERVICES LAYER                                               │
+│  ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌───────────┐  │
+│  │  Neon        │ │  CF          │ │  CF KV       │ │ CF R2     │  │
+│  │  Postgres    │ │  Vectorize   │ │  (Config     │ │ (Media /  │  │
+│  │  (Drizzle)   │ │  (RAG MVP)   │ │   Cache)     │ │  Docs)    │  │
+│  └──────────────┘ └──────────────┘ └──────────────┘ └───────────┘  │
+└─────────────────────────────────────────────────────────────────────┘</span></code></pre>
+
+  <hr/>
+
+  <h2 id="s4"><span class="section-num">04</span>Cloudflare Voice Agent Integration</h2>
+
+  <h3>Analysis: CF Voice Agent as VaaS Foundation</h3>
+
+  <p>
+    Cloudflare's Voice Agent API (<code>developers.cloudflare.com/agents/communication-channels/voice/</code>)
+    provides WebRTC transport, Durable Object session persistence, and the
+    <code>AiAgent</code> base class. The verdict is: <strong>use it as the
+    transport and session foundation; replace only the provider backend
+    with VaaS's pluggable module system.</strong>
+  </p>
+
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Component</th><th>Use CF Voice?</th><th>VaaS Extension</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>WebRTC transport</td><td>✅ Use as-is</td><td>None</td></tr>
+      <tr><td>Client SDK (<code>useVoice</code>)</td><td>✅ Use as-is</td><td>Wrap in VaaS widget</td></tr>
+      <tr><td>Durable Object session</td><td>✅ Extend</td><td>Add tenant context</td></tr>
+      <tr><td>AiAgent base class</td><td>✅ Extend</td><td>Override backend logic</td></tr>
+      <tr><td>Tool calling system</td><td>✅ Extend</td><td>Bridge to MCP hub</td></tr>
+      <tr><td>Provider backend</td><td>⚠️ Replace</td><td>VaaS Provider Modules</td></tr>
+      <tr><td>Multi-tenancy</td><td>❌ Add</td><td>TenantContext middleware</td></tr>
+      <tr><td>RAG integration</td><td>❌ Add</td><td>VaaS RAG service</td></tr>
+      <tr><td>BYOK management</td><td>❌ Add</td><td>VaaS BYOK manager</td></tr>
+      <tr><td>Branding / theming</td><td>❌ Add</td><td>VaaS widget layer</td></tr>
+      <tr><td>Analytics / billing</td><td>❌ Add</td><td>VaaS observability</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>VaaSAgent Core (Extending AiAgent)</h3>
+
+  <pre><code><span class="cm">// apps/worker/src/agent/VaaSAgent.ts</span>
+<span class="kw">import</span> { AiAgent, <span class="typ">Connection</span>, <span class="typ">ConnectionContext</span> }
+  <span class="kw">from</span> <span class="str">'@cloudflare/agents'</span>;
+<span class="kw">import type</span> { <span class="typ">Env</span> } <span class="kw">from</span> <span class="str">'../types/env'</span>;
+
+<span class="kw">export class</span> <span class="typ">VaaSAgent</span> <span class="kw">extends</span> <span class="typ">AiAgent</span>&lt;<span class="typ">Env</span>&gt; {
+
+  <span class="kw">private</span> tenantCtx: <span class="typ">TenantContext</span> | <span class="kw">null</span> = <span class="kw">null</span>;
+  <span class="kw">private</span> pipelineRouter: <span class="typ">PipelineRouter</span>;
+  <span class="kw">private</span> ragService: <span class="typ">RAGRetrievalService</span>;
+  <span class="kw">private</span> mcpHub: <span class="typ">MCPIntegrationHub</span>;
+  <span class="kw">private</span> metering: <span class="typ">UsageMeteringService</span>;
+  <span class="kw">private</span> guardrails: <span class="typ">GuardrailEnforcer</span>;
+
+  <span class="kw">async</span> <span class="fn">onStart</span>(): <span class="typ">Promise</span>&lt;<span class="kw">void</span>&gt; {
+    <span class="cm">// Initialize services — called once when DO starts</span>
+    <span class="kw">this</span>.pipelineRouter = <span class="kw">new</span> <span class="typ">PipelineRouter</span>(<span class="kw">this</span>.env);
+    <span class="kw">this</span>.ragService      = <span class="kw">new</span> <span class="typ">RAGRetrievalService</span>(<span class="kw">this</span>.env);
+    <span class="kw">this</span>.mcpHub          = <span class="kw">new</span> <span class="typ">MCPIntegrationHub</span>(<span class="kw">this</span>.env);
+    <span class="kw">this</span>.metering        = <span class="kw">new</span> <span class="typ">UsageMeteringService</span>(<span class="kw">this</span>.env);
+    <span class="kw">this</span>.guardrails      = <span class="kw">new</span> <span class="typ">GuardrailEnforcer</span>(<span class="kw">this</span>.env);
+  }
+
+  <span class="kw">async</span> <span class="fn">onConnect</span>(connection: <span class="typ">Connection</span>, ctx: <span class="typ">ConnectionContext</span>) {
+    <span class="kw">const</span> url    = <span class="kw">new</span> <span class="typ">URL</span>(ctx.request.url);
+    <span class="kw">const</span> botId  = url.searchParams.<span class="fn">get</span>(<span class="str">'botId'</span>)!;
+    <span class="kw">const</span> token  = url.searchParams.<span class="fn">get</span>(<span class="str">'token'</span>)!;
+
+    <span class="kw">this</span>.tenantCtx = <span class="kw">await this</span>.<span class="fn">validateAndBuildContext</span>(token, botId);
+    <span class="kw">const</span> botConfig = <span class="kw">await this</span>.<span class="fn">loadBotConfig</span>(<span class="kw">this</span>.tenantCtx);
+    <span class="kw">const</span> pipeline  = <span class="kw">await this</span>.pipelineRouter.<span class="fn">route</span>(<span class="kw">this</span>.tenantCtx, botConfig);
+    <span class="kw">const</span> mcpTools  = <span class="kw">await this</span>.mcpHub.<span class="fn">getAvailableTools</span>(
+      <span class="kw">this</span>.tenantCtx.tenantId, botId
+    );
+
+    <span class="kw">await this</span>.<span class="fn">configureSession</span>(pipeline, botConfig, mcpTools);
+    <span class="kw">this</span>.ctx.<span class="fn">waitUntil</span>(<span class="kw">this</span>.metering.<span class="fn">recordSessionStart</span>(<span class="kw">this</span>.tenantCtx));
+  }
+
+  <span class="kw">async</span> <span class="fn">onVoiceStart</span>() {
+    <span class="cm">// Speculative RAG warm — fires while user is still speaking</span>
+    <span class="kw">this</span>.ctx.<span class="fn">waitUntil</span>(<span class="kw">this</span>.ragService.<span class="fn">warmCache</span>(<span class="kw">this</span>.tenantCtx!));
+  }
+
+  <span class="cm">// Tool bridge: CF tool system → VaaS MCP hub</span>
+  tools = {
+    <span class="fn">search_knowledge_base</span>: <span class="kw">async</span> (args: { query: <span class="typ">string</span> }) =>
+      <span class="kw">this</span>.ragService.<span class="fn">search</span>(
+        args.query, <span class="kw">this</span>.tenantCtx!.tenantId, <span class="kw">this</span>.tenantCtx!.botId
+      ),
+    <span class="cm">// Additional MCP tools injected dynamically at session init</span>
+    ...<span class="kw">this</span>.<span class="fn">buildMCPToolBridge</span>(),
+  };
+
+  <span class="kw">async</span> <span class="fn">onDisconnect</span>() {
+    <span class="kw">await this</span>.metering.<span class="fn">recordSessionEnd</span>(<span class="kw">this</span>.tenantCtx!);
+  }
+
+  <span class="kw">async</span> <span class="fn">onError</span>(connection: <span class="typ">Connection</span>, error: <span class="typ">Error</span>) {
+    <span class="kw">await this</span>.metering.<span class="fn">recordError</span>(<span class="kw">this</span>.tenantCtx!, error);
+    <span class="kw">await this</span>.<span class="fn">attemptFallbackProvider</span>(connection, error);
+  }
+}</code></pre>
+
+  <hr/>
+
+  <h2 id="s5"><span class="section-num">05</span>Multi-Tenancy Design</h2>
+
+  <p>VaaS uses a <strong>Shared Infrastructure, Isolated Data</strong> model
+  with clear paths to dedicated infrastructure for enterprise plans.</p>
+
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Tier</th><th>DB Isolation</th><th>Compute</th><th>Vector Store</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>Starter</strong></td><td>Row-level security (RLS)</td><td>Shared</td><td>Shared namespace, filtered by tenant_id</td></tr>
+      <tr><td><strong>Growth</strong></td><td>Schema per tenant</td><td>Shared</td><td>Dedicated Vectorize index</td></tr>
+      <tr><td><strong>Business</strong></td><td>Schema isolation</td><td>Priority pool</td><td>Dedicated Vectorize index</td></tr>
+      <tr><td><strong>Enterprise</strong></td><td>Dedicated DB option</td><td>Dedicated</td><td>Dedicated Qdrant cluster</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="callout warn">
+    <div class="callout-icon">⚠️</div>
+    <div class="callout-body">
+      <strong>SBP / Pakistan Banking Compliance</strong>
+      <p>State Bank of Pakistan regulations for banking and fintech sectors
+      may require data residency within Pakistan. For regulated tenants,
+      route origin compute through Azure Pakistan (Islamabad DC) with
+      Cloudflare edge for compute only. This is a hard blocker for
+      banking use cases — clarify before onboarding regulated tenants.</p>
+    </div>
+  </div>
+
+  <hr/>
+
+  <h2 id="s6"><span class="section-num">06</span>Infrastructure Layer (Cloudflare-First)</h2>
+
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>CF Service</th><th>VaaS Usage</th><th>Latency Benefit</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Workers</td><td>API gateway, request routing, auth middleware</td><td>—</td></tr>
+      <tr><td>Durable Objects</td><td>VaaSAgent (WebRTC sessions, state)</td><td>Eliminates origin round-trips</td></tr>
+      <tr><td>Pages</td><td>Dashboard SPA + widget CDN</td><td>—</td></tr>
+      <tr><td>KV</td><td>Tenant config cache, feature flags, encrypted BYOK keys</td><td>−100ms on session init</td></tr>
+      <tr><td>R2</td><td>Document storage, audio recordings, media</td><td>Zero egress cost</td></tr>
+      <tr><td>Queues</td><td>Analytics events, document processing jobs</td><td>Non-blocking I/O</td></tr>
+      <tr><td>Vectorize</td><td>RAG vector store (MVP, replacing external Qdrant)</td><td>Lowest latency, CF-native</td></tr>
+      <tr><td>Workers AI</td><td>VAD (Silero), embeddings (BGE-M3 free tier)</td><td>Near-zero for pre-processing</td></tr>
+      <tr><td>AI Gateway</td><td>All outbound AI calls — logging, caching, rate limits</td><td>Semantic cache saves 20-40%</td></tr>
+      <tr><td>Access</td><td>Admin dashboard Zero Trust auth</td><td>—</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="callout success">
+    <div class="callout-icon">💡</div>
+    <div class="callout-body">
+      <strong>MVP Simplification: CF Vectorize replaces Qdrant</strong>
+      <p>For MVP/PoC, Cloudflare Vectorize is used instead of Qdrant.
+      It is CF-native (zero additional service), supports hybrid search,
+      has a free tier of 5M vectors, and eliminates one external dependency.
+      The migration path to Qdrant for production scale is documented
+      in Section 9.</p>
+    </div>
+  </div>
+
+  <hr/>
+
+  <h2 id="s7"><span class="section-num">07</span>Voice/Chat Pipeline Architecture</h2>
+
+  <h3>Pipeline Mode Comparison</h3>
+
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Dimension</th><th>Bidi (Native Multimodal)</th><th>3-Stage Pipeline</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Latency</td><td>200–400ms</td><td>450–1200ms (optimized)</td></tr>
+      <tr><td>Quality</td><td>Best (native audio understanding)</td><td>Customizable per stage</td></tr>
+      <tr><td>Cost</td><td>Single provider billing</td><td>Additive but flexible</td></tr>
+      <tr><td>Flexibility</td><td>Limited (locked to provider STT/TTS)</td><td>Maximum — mix any provider</td></tr>
+      <tr><td>Urdu support</td><td>Excellent (Gemini Live)</td><td>Excellent (Google STT + Chirp HD)</td></tr>
+      <tr><td>Recommended for</td><td>Default; most use cases</td><td>Custom voice, BYOK cost control</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Key Latency Optimizations (3-Stage)</h3>
+
+  <ol>
+    <li><strong>Streaming token-to-TTS:</strong> TTS synthesis begins as LLM emits first sentence — not after full response</li>
+    <li><strong>VAD-triggered early STT:</strong> Streaming transcription starts before utterance ends (Deepgram interim results)</li>
+    <li><strong>Speculative RAG prefetch:</strong> Search triggered on <code>onVoiceStart</code> with interim transcript signal</li>
+    <li><strong>Semantic LLM cache:</strong> Via CF AI Gateway — FAQ-type queries return cached responses instantly</li>
+  </ol>
+
+  <hr/>
+
+  <h2 id="s8"><span class="section-num">08</span>Provider Module System</h2>
+
+  <h3>Module Architecture Philosophy</h3>
+  <p>Each provider is an <strong>entirely self-contained module</strong>. No shared logic between providers.
+  Adding a provider = one new directory. Removing one = delete that directory. Zero other changes.</p>
+
+  <pre><code>apps/worker/src/providers/
+├── registry.ts                  <span class="cm"># Module registration &amp; discovery</span>
+├── types.ts                     <span class="cm"># Shared interfaces (no implementation)</span>
+│
+├── bidi/
+│   ├── gemini-live/             <span class="cm"># DEFAULT — Gemini 2.0 Flash Live</span>
+│   │   ├── index.ts
+│   │   ├── connection.ts
+│   │   ├── audio-format.ts
+│   │   ├── session-config.ts
+│   │   ├── error-map.ts
+│   │   └── README.md
+│   ├── openai-realtime/
+│   └── custom-bidi/             <span class="cm"># Template for custom providers</span>
+│
+├── stt/
+│   ├── deepgram/                <span class="cm"># DEFAULT 3-stage STT</span>
+│   ├── google-stt/              <span class="cm"># Best Urdu STT quality</span>
+│   ├── openai-whisper/
+│   ├── azure-stt/               <span class="cm"># ur-PK locale support</span>
+│   ├── assemblyai/
+│   └── custom-stt/
+│
+├── llm/
+│   ├── google-gemini/           <span class="cm"># DEFAULT LLM</span>
+│   ├── openai-gpt/
+│   ├── anthropic-claude/
+│   ├── mistral/
+│   └── ollama/                  <span class="cm"># Self-hosted models</span>
+│
+└── tts/
+    ├── google-tts/              <span class="cm"># Chirp HD — best Urdu TTS</span>
+    ├── elevenlabs/
+    ├── openai-tts/
+    ├── azure-tts/               <span class="cm"># ur-PK-AsadNeural voice</span>
+    ├── cartesia/                <span class="cm"># Ultra-low latency English</span>
+    └── custom-tts/</code></pre>
+
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Provider</th><th>Voice In</th><th>Voice Out</th><th>Streaming</th><th>Function Call</th><th>Urdu</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Gemini 2.0 Flash Live</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅ Best</td></tr>
+      <tr><td>OpenAI GPT-4o RT</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅ Good</td></tr>
+      <tr><td>Deepgram Nova-3</td><td>✅</td><td>—</td><td>✅</td><td>—</td><td>⚠️ Beta</td></tr>
+      <tr><td>Google STT Chirp</td><td>✅</td><td>—</td><td>✅</td><td>—</td><td>✅ Best</td></tr>
+      <tr><td>Azure STT ur-PK</td><td>✅</td><td>—</td><td>✅</td><td>—</td><td>✅ Good</td></tr>
+      <tr><td>GPT-4o (text)</td><td>—</td><td>—</td><td>✅</td><td>✅</td><td>✅ Good</td></tr>
+      <tr><td>Claude 3.5 Haiku</td><td>—</td><td>—</td><td>✅</td><td>✅</td><td>✅ Good</td></tr>
+      <tr><td>Google Chirp HD TTS</td><td>—</td><td>✅</td><td>✅</td><td>—</td><td>✅ Best</td></tr>
+      <tr><td>Azure TTS ur-PK</td><td>—</td><td>✅</td><td>✅</td><td>—</td><td>✅ Good</td></tr>
+      <tr><td>ElevenLabs v3</td><td>—</td><td>✅</td><td>✅</td><td>—</td><td>❌ No</td></tr>
+      <tr><td>Cartesia Sonic</td><td>—</td><td>✅</td><td>✅</td><td>—</td><td>❌ No</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <hr/>
+
+  <h2 id="s9"><span class="section-num">09</span>RAG &amp; Knowledge Base System</h2>
+
+  <h3>Ingestion Pipeline</h3>
+  <pre><code>Source (PDF/URL/Text/YouTube)
+  → Extract &amp; Clean (UnstructuredIO / custom extractors)
+  → Semantic Chunking (512 tokens, 64 overlap)
+  → Embed (BGE-M3 via CF Workers AI — FREE)
+  → Upsert to CF Vectorize (with tenant_id + bot_id metadata)
+  → Update document status in Postgres (Drizzle)</code></pre>
+
+  <h3>Retrieval Pipeline</h3>
+  <pre><code>User Query (interim transcript)
+  → Query Expansion (HyDE — hypothetical answer embedding)
+  → Hybrid Search (dense vector + BM25 sparse — CF Vectorize)
+  → Metadata Filter (tenant_id + bot_id enforced)
+  → Reranker (Cohere Rerank or Jina — top 5 of 20)
+  → Context formatted + injected into system prompt</code></pre>
+
+  <div class="callout info">
+    <div class="callout-icon">🔄</div>
+    <div class="callout-body">
+      <strong>Production Migration Path</strong>
+      <p>MVP uses CF Vectorize. At production scale (&gt;5M vectors per tenant
+      or when advanced HNSW tuning is needed), migrate to self-hosted Qdrant
+      with INT8 scalar quantization enabled (50% storage reduction).
+      The RAGRetrievalService interface abstracts the vector store —
+      migration requires only a new adapter implementation.</p>
+    </div>
+  </div>
+
+  <hr/>
+
+  <h2 id="s10"><span class="section-num">10</span>Backend Integration Layer (MCP)</h2>
+
+  <h3>Why MCP is Primary Protocol</h3>
+  <p>Model Context Protocol (by Anthropic, now adopted by Google and OpenAI as of 2026)
+  provides standardized tool definitions, transport-agnostic communication,
+  provider-independent tool calling, and full audit trails. Every major LLM
+  supports MCP tool calling natively.</p>
+
+  <h3>Built-in VaaS MCP Tools</h3>
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Tool Name</th><th>Category</th><th>Requires Confirmation</th><th>Phase</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>search_knowledge_base</code></td><td>RAG</td><td>No</td><td>Phase 3</td></tr>
+      <tr><td><code>get_current_time</code></td><td>Utility</td><td>No</td><td>Phase 4</td></tr>
+      <tr><td><code>get_weather</code></td><td>Utility</td><td>No</td><td>Phase 4</td></tr>
+      <tr><td><code>web_search</code></td><td>Search</td><td>No</td><td>Phase 4</td></tr>
+      <tr><td><code>check_calendar_availability</code></td><td>Calendar</td><td>No</td><td>Phase 4</td></tr>
+      <tr><td><code>book_appointment</code></td><td>Calendar</td><td>Yes</td><td>Phase 4</td></tr>
+      <tr><td><code>lookup_customer</code></td><td>CRM</td><td>No</td><td>Phase 4</td></tr>
+      <tr><td><code>create_support_ticket</code></td><td>Ticketing</td><td>No</td><td>Phase 4</td></tr>
+      <tr><td><code>send_email</code></td><td>Email</td><td>Yes</td><td>Phase 4</td></tr>
+      <tr><td><code>escalate_to_human</code></td><td>Handoff</td><td>No</td><td>Phase 4</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <hr/>
+
+  <!-- Sections 11-18 condensed for document flow — full detail in spec -->
+  <h2 id="s11"><span class="section-num">11</span>Bot Configuration &amp; Behavior</h2>
+  <p>Full <code>BotConfig</code> schema defined in <code>packages/types/src/bot.ts</code>.
+  Key subsystems: SystemPromptEngine (assembles prompt from persona + RAG context + skills + guardrails),
+  GuardrailEnforcer (pre-LLM input check, post-LLM output scan, tool-call authorization),
+  and the Skills system (lead capture, appointment booking, FAQ, troubleshooting, survey, custom).</p>
+
+  <h2 id="s12"><span class="section-num">12</span>Branding &amp; Widget System</h2>
+  <p>Widget ships as a Lit Web Component and React wrapper. Deployment options: embedded script tag,
+  npm package, Web Component, iframe, or standalone link. Full <code>BrandingConfig</code>
+  covers colors, typography, layout, logo, dark mode, and custom CSS escape hatch.
+  CSS custom properties generated from branding config at runtime.</p>
+
+  <h2 id="s13"><span class="section-num">13</span>BYOK &amp; API Key Management</h2>
+  <p>Keys stored encrypted (AES-256-GCM) in Postgres with tenant-derived DEKs.
+  Edge cache in CF KV (1hr TTL, still encrypted). Master key in CF Secrets.
+  Background health monitor runs every 6 hours via CF Cron Trigger.
+  BYOK validation: live API probe before storing. Full audit log on every key operation.</p>
+
+  <h2 id="s14"><span class="section-num">14</span>Data Architecture &amp; Storage</h2>
+  <p>Primary: Neon Postgres with Drizzle ORM (full schema in Section 26 and
+  <code>packages/schema/src/index.ts</code>). Vector: CF Vectorize (MVP) / Qdrant (production).
+  Cache: CF KV (edge) + Valkey/Redis (in-region, production). Analytics: CF Logpush →
+  ClickHouse (production). Storage: CF R2 (zero egress). Queue: CF Queues.</p>
+
+  <h2 id="s15"><span class="section-num">15</span>Security Architecture</h2>
+  <p>Edge: CF DDoS + WAF + Bot Management + TLS 1.3. Application: JWT (15min) + refresh rotation
+  + PKCE OAuth + tenant context validation on every request. Data: AES-256 at rest,
+  column-level encryption for PII. Operations: CF Access Zero Trust, CF Secrets,
+  quarterly pen testing, dependency scanning via CI.</p>
+
+  <h2 id="s16"><span class="section-num">16</span>Observability &amp; Analytics</h2>
+  <p>Metrics: Prometheus → Grafana Cloud. Traces: OpenTelemetry → Grafana Tempo.
+  Logs: CF Logpush → ClickHouse (queryable SQL). Tenant analytics dashboard:
+  conversation volume, latency percentiles, RAG hit/miss, cost breakdown per provider,
+  unanswered questions (knowledge gap detection).</p>
+
+  <h2 id="s17"><span class="section-num">17</span>Billing &amp; Plans</h2>
+  <p>Stripe for payments. Usage metering via CF Queues → ClickHouse aggregation.
+  Plan enforcement at CF Worker (rate limiting via Durable Objects) + CF AI Gateway
+  (token/request rate limits) + application feature flags in CF KV.
+  See Pakistan pricing proposal in <a href="#app-a">Appendix A</a>.</p>
+
+  <h2 id="s18"><span class="section-num">18</span>Onboarding Flow</h2>
+  <p>Target: under 5 minutes from signup to first working bot.
+  Steps: Sign Up (Google OAuth) → Create Bot (template selection, auto-generates system prompt)
+  → Add Knowledge (optional drag-drop) → Live Preview (in dashboard) → Deploy (copy snippet).
+  Onboarding template system covers: customer support, sales assistant,
+  appointment booking, HR, IT helpdesk, education tutor, custom.</p>
+
+  <hr/>
+
+  <!-- ════════════════════════════════════════════════════════════
+       PART II — IMPLEMENTATION
+  ═════════════════════════════════════════════════════════════ -->
+
+  <h2 id="s19"><span class="section-num">19</span>MVP / PoC — Phased Implementation Plan</h2>
+
+  <div class="callout info">
+    <div class="callout-icon">🏗️</div>
+    <div class="callout-body">
+      <strong>MVP Core Principle</strong>
+      <p>The MVP is <strong>not a throwaway demo</strong> — it is the production
+      foundation with reduced scope. Every API, DB schema, and abstraction is
+      production-quality. Single-tenant PoC uses <code>DEFAULT_TENANT_ID</code>
+      everywhere so enabling multi-tenancy means flipping a flag, not a rewrite.</p>
+    </div>
+  </div>
+
+  <div class="phase-grid">
+    <div class="phase-card">
+      <div class="phase-num">Phase 1</div>
+      <h4>Voice &amp; Text</h4>
+      <ul>
+        <li>Sleek chat UI (Next.js)</li>
+        <li>Text chat via Gemini Flash</li>
+        <li>Voice via CF Voice Agent</li>
+        <li>Gemini Live bidi streaming</li>
+        <li>Live transcription display</li>
+        <li>Waveform visualization</li>
+        <li>Full infra provisioned</li>
+        <li>All DB tables created</li>
+      </ul>
+    </div>
+    <div class="phase-card">
+      <div class="phase-num">Phase 2</div>
+      <h4>Bot Config</h4>
+      <ul>
+        <li>System prompt editor</li>
+        <li>Persona presets</li>
+        <li>Voice selector + preview</li>
+        <li>Language selector (Urdu)</li>
+        <li>Guardrails toggles</li>
+        <li>Temperature / length sliders</li>
+        <li>Save/load profiles</li>
+      </ul>
+    </div>
+    <div class="phase-card">
+      <div class="phase-num">Phase 3</div>
+      <h4>RAG / Knowledge</h4>
+      <ul>
+        <li>File upload (PDF, DOCX…)</li>
+        <li>URL scraping</li>
+        <li>Text paste input</li>
+        <li>Document list + status</li>
+        <li>CF Vectorize integration</li>
+        <li>BGE-M3 embeddings (free)</li>
+        <li>Source citations in UI</li>
+      </ul>
+    </div>
+    <div class="phase-card">
+      <div class="phase-num">Phase 4</div>
+      <h4>MCP / Integrations</h4>
+      <ul>
+        <li>Tool toggle switches</li>
+        <li>Webhook builder</li>
+        <li>Weather / time tools</li>
+        <li>Web search tool</li>
+        <li>Demo email send (Resend)</li>
+        <li>Tool call log in UI</li>
+        <li>MCP server connect</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3 id="s20">Phase 1 — UI Design Spec</h3>
+
+  <pre><code><span class="cm">┌─────────────────────────────────────────────────────────────┐
+│  VAAS DEMO UI — PHASE 1                                      │
+│  Design: Tailwind CSS v4 + shadcn/ui + Framer Motion        │
+│  Color: Neutral dark (#0f172a) + Electric blue (#3b82f6)    │
+│  Font: Inter (body) + Cal Sans (headings)                   │
+│                                                              │
+│  ╔═══════════════════════════════════════════════════════╗   │
+│  ║  ◉ VaaS Demo      [Text] [Voice] [Auto]      ⚙  ⋯  ║   │
+│  ╠═══════════════════════════════════════════════════════╣   │
+│  ║                                                       ║   │
+│  ║   ┌───────────────────────────────────┐               ║   │
+│  ║   │ 🤖 Hello! How can I help you?     │  09:41        ║   │
+│  ║   └───────────────────────────────────┘               ║   │
+│  ║                                                       ║   │
+│  ║         ┌─────────────────────────────────────┐       ║   │
+│  ║  09:42  │ Tell me about your pricing plans 🎙️ │       ║   │
+│  ║         └─────────────────────────────────────┘       ║   │
+│  ║                                                       ║   │
+│  ║  ████▅▄▇█▅▄▂▁▂▄▅▇█▆  ◉ Bot speaking...              ║   │
+│  ║                                                       ║   │
+│  ║   ┌───────────────────────────────────┐               ║   │
+│  ║   │ 🤖 Our plans start from PKR...    │  09:42        ║   │
+│  ║   │   [source: pricing.pdf] ℹ         │               ║   │
+│  ║   └───────────────────────────────────┘               ║   │
+│  ║                                                       ║   │
+│  ╠═══════════════════════════════════════════════════════╣   │
+│  ║  ┌─────────────────────────────────┐   🎙️   ➤       ║   │
+│  ║  │ Type or click mic to speak...  │                  ║   │
+│  ║  └─────────────────────────────────┘                  ║   │
+│  ╚═══════════════════════════════════════════════════════╝   │
+└─────────────────────────────────────────────────────────────┘</span></code></pre>
+
+  <hr/>
+
+  <h2 id="s24"><span class="section-num">24</span>CF-Only Testing Strategy</h2>
+
+  <div class="callout danger">
+    <div class="callout-icon">🚫</div>
+    <div class="callout-body">
+      <strong>Absolute Rule: No Local Testing</strong>
+      <p>Cloudflare Durable Objects, WebRTC (CF Voice Agent), Vectorize,
+      and R2 do not function correctly in local <code>wrangler dev</code> mode.
+      All development testing occurs on CF's preview platform.
+      Use <code>wrangler tail</code> for live log streaming from deployed workers.</p>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Scenario</th><th>Method</th><th>URL Pattern</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Feature development</td><td>Push to feature branch → auto CF preview deploy</td><td><code>feature-name.vaas-web.pages.dev</code></td></tr>
+      <tr><td>PR review</td><td>CF Pages preview + PR comment with URL</td><td>Auto-posted by GitHub Actions</td></tr>
+      <tr><td>Integration test</td><td>Playwright against CF preview URL</td><td>Run in GitHub Actions</td></tr>
+      <tr><td>Worker log debug</td><td><code>wrangler tail vaas-worker-preview</code></td><td>Live stream, remote</td></tr>
+      <tr><td>Unit test</td><td>Vitest (pure logic only, no CF bindings)</td><td>Runs in GitHub Actions</td></tr>
+      <tr><td>Production deploy</td><td>Merge to main → manual approval → deploy</td><td><code>api.vaas.io</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <hr/>
+
+  <h2 id="s25"><span class="section-num">25</span>GitHub Repository &amp; CI/CD</h2>
+
+  <h3>Repository Structure</h3>
+  <pre><code>vaas/                                  <span class="cm"># Turborepo monorepo</span>
+├── .github/
+│   └── workflows/
+│       ├── deploy-production.yml      <span class="cm"># main → CF production</span>
+│       ├── deploy-preview.yml         <span class="cm"># PR → CF preview + Pages</span>
+│       ├── type-check.yml             <span class="cm"># PR gate: tsc --noEmit</span>
+│       └── test.yml                   <span class="cm"># PR gate: vitest</span>
+│
+├── apps/
+│   ├── web/                           <span class="cm"># Next.js 15 (CF Pages)</span>
+│   └── worker/                        <span class="cm"># CF Workers + VaaSAgent DO</span>
+│
+├── packages/
+│   ├── types/                         <span class="cm"># Shared TypeScript interfaces</span>
+│   ├── schema/                        <span class="cm"># Drizzle schema (shared)</span>
+│   └── utils/                         <span class="cm"># Shared utilities + logger</span>
+│
+├── turbo.json
+├── pnpm-workspace.yaml
+└── tsconfig.base.json</code></pre>
+
+  <h3>Branch Strategy: GitHub Flow</h3>
+  <pre><code>main              → production (protected: 1 reviewer + CI pass)
+feature/*         → auto CF preview deployment on push
+fix/*             → auto CF preview deployment on push
+
+Branch protection rules for main:
+  ✅ Require 1 PR reviewer
+  ✅ Require status checks: type-check, test, preview-deployed
+  ✅ No direct pushes to main</code></pre>
+
+  <h3>GitHub ↔ Google Ecosystem Integration</h3>
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Event</th><th>Google Integration</th><th>Method</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>PR opened/merged</td><td>Google Chat Space notification</td><td>GitHub webhook → Chat incoming webhook</td></tr>
+      <tr><td>New GitHub Issue</td><td>Row added to Google Sheets tracker</td><td>GitHub Actions → Sheets API</td></tr>
+      <tr><td>Issue closed</td><td>Sheets row status updated</td><td>GitHub Actions → Sheets API</td></tr>
+      <tr><td>CF deploy success/fail</td><td>Google Chat notification</td><td>Wrangler action → Chat webhook</td></tr>
+      <tr><td>Weekly issue summary</td><td>Google Sheets digest email</td><td>Scheduled GitHub Action → Sheets</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="callout info">
+    <div class="callout-icon">📋</div>
+    <div class="callout-body">
+      <strong>Issue Tracking Recommendation</strong>
+      <p>Use <strong>GitHub Issues as primary</strong> (code-linked, PR references, labels, milestones).
+      Mirror to <strong>Google Sheets</strong> for stakeholder visibility via a GitHub Action
+      that calls the Sheets API. This gives engineers the best tool (GitHub)
+      and stakeholders familiar Google Workspace access simultaneously.
+      A sample sync Action script is provided in <code>.github/workflows/sync-issues-sheets.yml</code>.</p>
+    </div>
+  </div>
+
+  <hr/>
+
+  <h2 id="s26"><span class="section-num">26</span>Database Schema (Drizzle ORM)</h2>
+
+  <pre><code><span class="cm">// packages/schema/src/index.ts — Full production schema, day 1</span>
+<span class="kw">import</span> {
+  pgTable, uuid, varchar, text, boolean, integer,
+  bigint, decimal, jsonb, timestamp, index, primaryKey, pgEnum
+} <span class="kw">from</span> <span class="str">'drizzle-orm/pg-core'</span>;
+
+<span class="cm">// ── Enums ────────────────────────────────────────────────────────</span>
+<span class="kw">export const</span> planTierEnum = <span class="fn">pgEnum</span>(<span class="str">'plan_tier'</span>,
+  [<span class="str">'STARTER'</span>, <span class="str">'GROWTH'</span>, <span class="str">'BUSINESS'</span>, <span class="str">'ENTERPRISE'</span>]);
+<span class="kw">export const</span> botStatusEnum = <span class="fn">pgEnum</span>(<span class="str">'bot_status'</span>,
+  [<span class="str">'DRAFT'</span>, <span class="str">'ACTIVE'</span>, <span class="str">'PAUSED'</span>, <span class="str">'DELETED'</span>]);
+<span class="kw">export const</span> documentStatusEnum = <span class="fn">pgEnum</span>(<span class="str">'document_status'</span>,
+  [<span class="str">'PENDING'</span>, <span class="str">'PROCESSING'</span>, <span class="str">'READY'</span>, <span class="str">'ERROR'</span>]);
+<span class="kw">export const</span> pipelineModeEnum = <span class="fn">pgEnum</span>(<span class="str">'pipeline_mode'</span>, [
+  <span class="str">'BIDI_GEMINI_LIVE'</span>, <span class="str">'BIDI_OPENAI_REALTIME'</span>, <span class="str">'THREE_STAGE'</span>, <span class="str">'CUSTOM'</span>
+]);
+
+<span class="cm">// ── Tenants ──────────────────────────────────────────────────────</span>
+<span class="kw">export const</span> tenants = <span class="fn">pgTable</span>(<span class="str">'tenants'</span>, {
+  id:        <span class="fn">uuid</span>(<span class="str">'id'</span>).<span class="fn">primaryKey</span>().<span class="fn">defaultRandom</span>(),
+  name:      <span class="fn">varchar</span>(<span class="str">'name'</span>, { length: <span class="num">255</span> }).<span class="fn">notNull</span>(),
+  slug:      <span class="fn">varchar</span>(<span class="str">'slug'</span>, { length: <span class="num">63</span> }).<span class="fn">unique</span>().<span class="fn">notNull</span>(),
+  planTier:  <span class="fn">planTierEnum</span>(<span class="str">'plan_tier'</span>).<span class="fn">notNull</span>().<span class="fn">default</span>(<span class="str">'STARTER'</span>),
+  status:    <span class="fn">varchar</span>(<span class="str">'status'</span>, { length: <span class="num">20</span> }).<span class="fn">notNull</span>().<span class="fn">default</span>(<span class="str">'ACTIVE'</span>),
+  settings:  <span class="fn">jsonb</span>(<span class="str">'settings'</span>).<span class="fn">notNull</span>().<span class="fn">default</span>({}),
+  createdAt: <span class="fn">timestamp</span>(<span class="str">'created_at'</span>).<span class="fn">notNull</span>().<span class="fn">defaultNow</span>(),
+  updatedAt: <span class="fn">timestamp</span>(<span class="str">'updated_at'</span>).<span class="fn">notNull</span>().<span class="fn">defaultNow</span>(),
+});
+
+<span class="cm">// ── Bots ─────────────────────────────────────────────────────────</span>
+<span class="kw">export const</span> bots = <span class="fn">pgTable</span>(<span class="str">'bots'</span>, {
+  id:           <span class="fn">uuid</span>(<span class="str">'id'</span>).<span class="fn">primaryKey</span>().<span class="fn">defaultRandom</span>(),
+  tenantId:     <span class="fn">uuid</span>(<span class="str">'tenant_id'</span>).<span class="fn">notNull</span>().<span class="fn">references</span>(() =&gt; tenants.id),
+  name:         <span class="fn">varchar</span>(<span class="str">'name'</span>, { length: <span class="num">255</span> }).<span class="fn">notNull</span>(),
+  pipelineMode: <span class="fn">pipelineModeEnum</span>(<span class="str">'pipeline_mode'</span>).<span class="fn">notNull</span>().<span class="fn">default</span>(<span class="str">'BIDI_GEMINI_LIVE'</span>),
+  config:       <span class="fn">jsonb</span>(<span class="str">'config'</span>).<span class="fn">notNull</span>().<span class="fn">default</span>({}),
+  branding:     <span class="fn">jsonb</span>(<span class="str">'branding'</span>).<span class="fn">notNull</span>().<span class="fn">default</span>({}),
+  systemPrompt: <span class="fn">text</span>(<span class="str">'system_prompt'</span>).<span class="fn">notNull</span>().<span class="fn">default</span>(<span class="str">''</span>),
+  status:       <span class="fn">botStatusEnum</span>(<span class="str">'status'</span>).<span class="fn">notNull</span>().<span class="fn">default</span>(<span class="str">'DRAFT'</span>),
+  version:      <span class="fn">integer</span>(<span class="str">'version'</span>).<span class="fn">notNull</span>().<span class="fn">default</span>(<span class="num">1</span>),
+  createdAt:    <span class="fn">timestamp</span>(<span class="str">'created_at'</span>).<span class="fn">notNull</span>().<span class="fn">defaultNow</span>(),
+  updatedAt:    <span class="fn">timestamp</span>(<span class="str">'updated_at'</span>).<span class="fn">notNull</span>().<span class="fn">defaultNow</span>(),
+}, (t) =&gt; ({ tenantIdx: <span class="fn">index</span>(<span class="str">'bots_tenant_idx'</span>).<span class="fn">on</span>(t.tenantId) }));
+
+<span class="cm">// ── Conversations, Messages, Documents, Usage Events, MCP Servers,</span>
+<span class="cm">// ── Tenant API Keys, Audit Log — full schema in packages/schema/src/index.ts</span>
+<span class="cm">// ── (see Section 26 of Google Doc for complete definitions)</span>
+
+<span class="kw">export type</span> <span class="typ">Tenant</span>      = <span class="kw">typeof</span> tenants.<span class="typ">$inferSelect</span>;
+<span class="kw">export type</span> <span class="typ">Bot</span>         = <span class="kw">typeof</span> bots.<span class="typ">$inferSelect</span>;
+<span class="kw">export type</span> <span class="typ">NewBot</span>      = <span class="kw">typeof</span> bots.<span class="typ">$inferInsert</span>;</code></pre>
+
+  <hr/>
+
+  <h2 id="s27"><span class="section-num">27</span>Implementation Roadmap</h2>
+
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Weeks</th><th>Phase</th><th>Key Deliverables</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>1–2</td><td>Infrastructure Setup</td><td>Monorepo, CF provisioning, Neon DB, CI/CD workflows, GitHub + Google Chat integration</td></tr>
+      <tr><td>3–4</td><td>Core Foundation</td><td>VaaSAgent shell, Drizzle schema migration, DEFAULT_TENANT seed, CF Pages scaffold</td></tr>
+      <tr><td>5–6</td><td>MVP Phase 1 — Voice/Text</td><td>Gemini Live module, CF Voice Agent WebRTC, chat UI, waveform, transcription display</td></tr>
+      <tr><td>7–8</td><td>MVP Phase 2 — Bot Config</td><td>Config panel UI, system prompt engine, persona system, voice selector + preview</td></tr>
+      <tr><td>9–11</td><td>MVP Phase 3 — RAG</td><td>Document ingestion pipeline, CF Vectorize integration, hybrid search, citations UI</td></tr>
+      <tr><td>12–14</td><td>MVP Phase 4 — MCP</td><td>MCP client, built-in tools, webhook builder, tool call log in UI</td></tr>
+      <tr><td>15–16</td><td>Polish &amp; Demo Ready</td><td>Branding config, widget deployment, performance tuning, demo prep</td></tr>
+      <tr><td>17–20</td><td>Multi-tenancy enablement</td><td>Auth (Clerk), tenant onboarding, BYOK, plan enforcement, billing (Stripe)</td></tr>
+      <tr><td>21–24</td><td>Scale &amp; Launch</td><td>Load testing, security audit, additional providers, public docs, launch</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <hr/>
+
+  <h2 id="s28"><span class="section-num">28</span>Risk Register</h2>
+
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Risk</th><th>P</th><th>I</th><th>Mitigation</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>CF Voice Agent API changes breaking VaaSAgent</td><td>Med</td><td>High</td><td>Pin <code>@cloudflare/agents</code> version; monitor CF changelog</td></tr>
+      <tr><td>Gemini Live rate limits at scale</td><td>Med</td><td>High</td><td>BYOK + multi-key load balancing + fallback to OpenAI RT</td></tr>
+      <tr><td>CF Vectorize capacity limits for large tenants</td><td>Med</td><td>Med</td><td>Migration path to Qdrant documented; threshold monitoring</td></tr>
+      <tr><td>SBP data residency for PK banking sector</td><td>High</td><td>High</td><td>Azure Pakistan DC as origin for regulated tenants</td></tr>
+      <tr><td>Deepgram Urdu quality insufficient</td><td>Med</td><td>Med</td><td>Fall back to Google STT Chirp Universal for Urdu</td></tr>
+      <tr><td>No local testing slows feature iteration</td><td>Med</td><td>Med</td><td>Optimize CF preview deploy time (&lt;60s target); wrangler tail for debugging</td></tr>
+      <tr><td>Provider price increases (ElevenLabs, OpenAI)</td><td>Med</td><td>Med</td><td>Multiple provider modules; BYOK; Google Chirp HD as Urdu default</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <hr/>
+
+  <!-- ════════════════════════════════════════════════════════════
+       APPENDIX A — PAKISTAN COST ANALYSIS
+  ═════════════════════════════════════════════════════════════ -->
+
+  <h2 id="app-a"><span class="section-num">A</span>Appendix A: Pakistan Market Cost Analysis</h2>
+
+  <h3>A.1 Market Baseline</h3>
+
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr><td>Currency</td><td>PKR · 1 USD ≈ 278 PKR (Jun 2026)</td></tr>
+      <tr><td>Primary Language</td><td>Urdu (with English code-switching)</td></tr>
+      <tr><td>CF Nearest PoP</td><td>Karachi (primary), Mumbai (fallback)</td></tr>
+      <tr><td>Avg Call Duration</td><td>4–6 minutes (customer support benchmark)</td></tr>
+      <tr><td>VAT/Tax</td><td>18% Sales Tax on IT services</td></tr>
+      <tr><td>Target Sectors</td><td>Banking, telecom, retail, healthcare, govt, education</td></tr>
+      <tr><td>Pricing Pivot</td><td>Per minute + Per 100 minutes + Monthly plan bundles</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>A.2 Bidi Model Cost Analysis</h3>
+
+  <div class="cost-card">
+    <div class="cost-card-header">
+      <div>
+        <h4>MODEL 1: Gemini 2.0 Flash Live</h4>
+        <div style="color:#93c5fd;font-size:0.8rem;margin-top:0.2rem;">Bidi · Recommended Default · Best Urdu</div>
+      </div>
+      <div class="price-big">$0.0132<span style="font-size:0.9rem;color:#86efac;">/min</span></div>
+    </div>
+    <div class="cost-card-body">
+      <div class="cost-line"><span class="label">Audio Input (60s × 32 tok/s × $0.70/1M)</span><span class="amount">$0.001344</span></div>
+      <div class="cost-bar"><div class="cost-bar-fill" style="width:10%;background:#3b82f6;"></div></div>
+      <div class="cost-line"><span class="label">Audio Output (30s × 32 tok/s × $12.00/1M)</span><span class="amount">$0.011520</span></div>
+      <div class="cost-bar"><div class="cost-bar-fill" style="width:87%;background:#3b82f6;"></div></div>
+      <div class="cost-line"><span class="label">Text tokens (system prompt + context)</span><span class="amount">$0.000300</span></div>
+      <div class="cost-line"><span class="label">CF Infrastructure (amortized)</span><span class="amount">$0.000300</span></div>
+      <div class="cost-line total"><span class="label">Total per minute</span><span class="amount">$0.0132</span></div>
+      <div class="cost-line total"><span class="label">Per 100 minutes (USD)</span><span class="amount">$1.32</span></div>
+      <div class="cost-line total"><span class="label">Per 100 minutes (PKR)</span><span class="amount">PKR 367</span></div>
+      <div style="margin-top:0.75rem;font-size:0.8rem;color:var(--gray-600);">
+        Latency: <strong>200–350ms</strong> via Karachi PoP &nbsp;·&nbsp;
+        Urdu quality: <strong>✅ Excellent</strong> &nbsp;·&nbsp;
+        With BYOK: ~$0.0129/min
+      </div>
+    </div>
+  </div>
+
+  <div class="cost-card">
+    <div class="cost-card-header" style="background:#7c3aed;">
+      <div>
+        <h4>MODEL 2: OpenAI GPT-4o Realtime API</h4>
+        <div style="color:#c4b5fd;font-size:0.8rem;margin-top:0.2rem;">Bidi · Premium English · High Cost</div>
+      </div>
+      <div class="price-big" style="color:#fca5a5;">$0.3413<span style="font-size:0.9rem;">/min</span></div>
+    </div>
+    <div class="cost-card-body">
+      <div class="cost-line"><span class="label">Audio Input (1,680 tok × $100/1M)</span><span class="amount">$0.168000</span></div>
+      <div class="cost-bar"><div class="cost-bar-fill" style="width:49%;background:#7c3aed;"></div></div>
+      <div class="cost-line"><span class="label">Audio Output (840 tok × $200/1M)</span><span class="amount">$0.168000</span></div>
+      <div class="cost-bar"><div class="cost-bar-fill" style="width:49%;background:#7c3aed;"></div></div>
+      <div class="cost-line"><span class="label">Text tokens + CF Infrastructure</span><span class="amount">$0.005300</span></div>
+      <div class="cost-line total"><span class="label">Total per minute</span><span class="amount">$0.3413</span></div>
+      <div class="cost-line total"><span class="label">Per 100 minutes (USD)</span><span class="amount">$34.13</span></div>
+      <div class="cost-line total"><span class="label">Per 100 minutes (PKR)</span><span class="amount">PKR 9,488</span></div>
+      <div class="callout warn" style="margin-top:0.75rem;padding:0.6rem 0.9rem;">
+        <div class="callout-icon" style="font-size:0.9rem;">⚠️</div>
+        <div class="callout-body">
+          <p style="font-size:0.78rem;margin:0;"><strong>25× more expensive than Gemini Flash Live.</strong>
+          Only justified for English-primary premium use cases where GPT-4o voice quality is a hard requirement.
+          Latency: 300–500ms via CF → OpenAI.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cost-card">
+    <div class="cost-card-header" style="background:#0f4c2a;">
+      <div>
+        <h4>MODEL 3: Gemini 2.0 Pro Live</h4>
+        <div style="color:#86efac;font-size:0.8rem;margin-top:0.2rem;">Bidi · Complex Reasoning · Premium Quality</div>
+      </div>
+      <div class="price-big">$0.0411<span style="font-size:0.9rem;color:#86efac;">/min</span></div>
+    </div>
+    <div class="cost-card-body">
+      <div class="cost-line"><span class="label">Audio Input (1,920 tok × $3.50/1M)</span><span class="amount">$0.006720</span></div>
+      <div class="cost-line"><span class="label">Audio Output (960 tok × $35.00/1M)</span><span class="amount">$0.033600</span></div>
+      <div class="cost-line"><span class="label">Text tokens + CF Infrastructure</span><span class="amount">$0.000800</span></div>
+      <div class="cost-line total"><span class="label">Total per minute</span><span class="amount">$0.0411</span></div>
+      <div class="cost-line total"><span class="label">Per 100 minutes (USD)</span><span class="amount">$4.11</span></div>
+      <div class="cost-line total"><span class="label">Per 100 minutes (PKR)</span><span class="amount">PKR 1,143</span></div>
+      <div style="font-size:0.8rem;color:var(--gray-600);margin-top:0.5rem;">
+        Best for: complex reasoning, 1M context window, multimodal input.
+        Latency: 350–600ms.
+      </div>
+    </div>
+  </div>
+
+  <h3>A.3 Three-Stage Pipeline Cost Analysis</h3>
+
+  <div class="cost-card">
+    <div class="cost-card-header">
+      <div>
+        <h4>PIPELINE 1: Deepgram Nova-3 + Gemini Flash + Google Chirp HD</h4>
+        <div style="color:#93c5fd;font-size:0.8rem;margin-top:0.2rem;">Best for Urdu · Recommended for Pakistan</div>
+      </div>
+      <div class="price-big">$0.0133<span style="font-size:0.9rem;color:#86efac;">/min</span></div>
+    </div>
+    <div class="cost-card-body">
+      <div class="cost-line"><span class="label">Deepgram Nova-3 STT ($0.0059/min streaming)</span><span class="amount">$0.005900 · 44.6%</span></div>
+      <div class="cost-bar"><div class="cost-bar-fill" style="width:44%;background:#06b6d4;"></div></div>
+      <div class="cost-line"><span class="label">Gemini Flash LLM (2,400 in + 900 out tokens)</span><span class="amount">$0.000450 · 3.4%</span></div>
+      <div class="cost-bar"><div class="cost-bar-fill" style="width:3%;background:#8b5cf6;"></div></div>
+      <div class="cost-line"><span class="label">Google Chirp HD TTS (450 chars × $0.000016)</span><span class="amount">$0.007200 · 54.4%</span></div>
+      <div class="cost-bar"><div class="cost-bar-fill" style="width:54%;background:#f59e0b;"></div></div>
+      <div class="cost-line"><span class="label">CF + RAG Infrastructure</span><span class="amount">$0.000500</span></div>
+      <div class="cost-line total"><span class="label">Total per minute</span><span class="amount">$0.01325</span></div>
+      <div class="cost-line total"><span class="label">Per 100 minutes (USD)</span><span class="amount">$1.325</span></div>
+      <div class="cost-line total"><span class="label">Per 100 minutes (PKR)</span><span class="amount">PKR 368</span></div>
+      <div style="font-size:0.8rem;color:var(--gray-600);margin-top:0.5rem;">
+        Latency: <strong>450–700ms</strong> perceived &nbsp;·&nbsp;
+        Urdu TTS: <strong>✅ Best available</strong> (Chirp HD) &nbsp;·&nbsp;
+        TTS dominates cost: optimize by reducing response verbosity.
+      </div>
+    </div>
+  </div>
+
+  <div class="cost-card">
+    <div class="cost-card-header" style="background:#1e3a5f;">
+      <div>
+        <h4>PIPELINE 2: Google STT Chirp + Claude 3.5 Haiku + Azure Neural TTS ur-PK</h4>
+        <div style="color:#93c5fd;font-size:0.8rem;margin-top:0.2rem;">Best Urdu STT Quality · Enterprise English+Urdu Mixed</div>
+      </div>
+      <div class="price-big">$0.0172<span style="font-size:0.9rem;color:#86efac;">/min</span></div>
+    </div>
+    <div class="cost-card-body">
+      <div class="cost-line"><span class="label">Google STT Chirp Universal ($0.004/min)</span><span class="amount">$0.004000 · 23.2%</span></div>
+      <div class="cost-line"><span class="label">Claude 3.5 Haiku (2,400 in + 900 out)</span><span class="amount">$0.005520 · 32.1%</span></div>
+      <div class="cost-line"><span class="label">Azure Neural TTS ur-PK-AsadNeural</span><span class="amount">$0.007200 · 41.8%</span></div>
+      <div class="cost-line"><span class="label">CF + RAG Infrastructure</span><span class="amount">$0.000500</span></div>
+      <div class="cost-line total"><span class="label">Total per minute</span><span class="amount">$0.01722</span></div>
+      <div class="cost-line total"><span class="label">Per 100 minutes (USD)</span><span class="amount">$1.722</span></div>
+      <div class="cost-line total"><span class="label">Per 100 minutes (PKR)</span><span class="amount">PKR 479</span></div>
+      <div style="font-size:0.8rem;color:var(--gray-600);margin-top:0.5rem;">
+        Latency: <strong>500–800ms</strong> &nbsp;·&nbsp;
+        Note: Claude not on CF AI Gateway natively — use Vertex AI Claude access.
+      </div>
+    </div>
+  </div>
+
+  <div class="cost-card">
+    <div class="cost-card-header" style="background:#14532d;">
+      <div>
+        <h4>PIPELINE 3: CF Workers AI Whisper + Gemini Flash (BYOK) + OpenAI TTS-1</h4>
+        <div style="color:#86efac;font-size:0.8rem;margin-top:0.2rem;">Lowest Platform Cost · BYOK Optimized</div>
+      </div>
+      <div class="price-big">$0.0081<span style="font-size:0.9rem;color:#86efac;">/min*</span></div>
+    </div>
+    <div class="cost-card-body">
+      <div class="cost-line"><span class="label">CF Workers AI Whisper (~free in quota)</span><span class="amount">$0.000500 · 6.1%</span></div>
+      <div class="cost-line"><span class="label">Gemini Flash (BYOK — tenant's own billing)</span><span class="amount">$0.000000 · 0%</span></div>
+      <div class="cost-line"><span class="label">OpenAI TTS-1 (450 chars × $0.000015)</span><span class="amount">$0.006750 · 83%</span></div>
+      <div class="cost-line"><span class="label">CF Infrastructure</span><span class="amount">$0.000890 · 11%</span></div>
+      <div class="cost-line total"><span class="label">Platform total per minute*</span><span class="amount">$0.00814</span></div>
+      <div class="cost-line total"><span class="label">Per 100 minutes platform (USD)*</span><span class="amount">$0.814</span></div>
+      <div class="cost-line total"><span class="label">Per 100 minutes platform (PKR)*</span><span class="amount">PKR 226</span></div>
+      <div class="callout warn" style="margin-top:0.75rem;padding:0.6rem 0.9rem;">
+        <div class="callout-icon" style="font-size:0.9rem;">⚠️</div>
+        <div class="callout-body">
+          <p style="font-size:0.78rem;margin:0;">*Platform cost only. Tenant pays Gemini Flash separately via BYOK.
+          Whisper on Workers AI is batch (no streaming) — adds ~500ms latency.
+          Not recommended for voice-primary; better for async transcription use cases.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h3>A.4 Comprehensive Comparison Table</h3>
+
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Pipeline</th><th>Per Min (USD)</th><th>Per 100 Min (USD)</th><th>Per 100 Min (PKR)</th><th>Latency</th><th>Urdu</th></tr>
+    </thead>
+    <tbody>
+      <tr style="background:#f0fdf4;">
+        <td><strong>Gemini 2.0 Flash Live ⭐</strong></td>
+        <td class="text-mono">$0.0132</td>
+        <td class="text-mono">$1.32</td>
+        <td class="text-mono">PKR 367</td>
+        <td>200–350ms ✅</td>
+        <td>✅ Best</td>
+      </tr>
+      <tr>
+        <td>Gemini 2.0 Pro Live</td>
+        <td class="text-mono">$0.0411</td>
+        <td class="text-mono">$4.11</td>
+        <td class="text-mono">PKR 1,143</td>
+        <td>350–600ms</td>
+        <td>✅ Best</td>
+      </tr>
+      <tr style="background:#fff5f5;">
+        <td>GPT-4o Realtime</td>
+        <td class="text-mono">$0.3413</td>
+        <td class="text-mono">$34.13</td>
+        <td class="text-mono">PKR 9,488</td>
+        <td>300–500ms</td>
+        <td>✅ Good</td>
+      </tr>
+      <tr style="background:#f0fdf4;">
+        <td><strong>Deepgram+GemFlash+ChirpHD ⭐</strong></td>
+        <td class="text-mono">$0.0133</td>
+        <td class="text-mono">$1.33</td>
+        <td class="text-mono">PKR 368</td>
+        <td>450–700ms ✅</td>
+        <td>✅ Best</td>
+      </tr>
+      <tr>
+        <td>GoogleSTT+Haiku+AzureTTS</td>
+        <td class="text-mono">$0.0172</td>
+        <td class="text-mono">$1.72</td>
+        <td class="text-mono">PKR 479</td>
+        <td>500–800ms</td>
+        <td>✅ Best</td>
+      </tr>
+      <tr>
+        <td>CF Whisper+GemFlash+OAI TTS*</td>
+        <td class="text-mono">$0.0081*</td>
+        <td class="text-mono">$0.81*</td>
+        <td class="text-mono">PKR 226*</td>
+        <td>800–1200ms ❌</td>
+        <td>✅ Good</td>
+      </tr>
+      <tr style="background:#fef3c7;">
+        <td>Traditional IVR (Avaya)</td>
+        <td class="text-mono">~$0.100</td>
+        <td class="text-mono">~$10.00</td>
+        <td class="text-mono">PKR 2,780</td>
+        <td>N/A (DTMF)</td>
+        <td>❌ No</td>
+      </tr>
+      <tr style="background:#fef3c7;">
+        <td>Human Agent (PKR 800/hr)</td>
+        <td class="text-mono">~$0.048</td>
+        <td class="text-mono">~$4.80</td>
+        <td class="text-mono">PKR 1,333</td>
+        <td>Immediate</td>
+        <td>✅ Native</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="callout success">
+    <div class="callout-icon">💡</div>
+    <div class="callout-body">
+      <strong>Key Insight: Sweet Spot for Pakistan Market</strong>
+      <p>Gemini 2.0 Flash Live is the recommended default — cheapest bidi model,
+      best Urdu support, lowest latency via Karachi/Mumbai CF PoPs, and
+      single-provider billing simplicity. VaaS margin opportunity:
+      at $0.013/min cost → charge PKR 11–22/minute retail = 3–6× margin.
+      This undercuts traditional IVR (PKR 28/min) by 35–60%.</p>
+    </div>
+  </div>
+
+  <h3>A.5 Pakistan Market Pricing Proposal</h3>
+
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Plan</th><th>PKR/month</th><th>Included Minutes</th><th>Urdu</th><th>BYOK</th><th>Target Segment</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>Starter</strong></td><td>PKR 0</td><td>60 min</td><td>❌</td><td>❌</td><td>Startups, pilots</td></tr>
+      <tr><td><strong>Growth</strong></td><td>PKR 15,000 (~$54)</td><td>5,000 min</td><td>✅</td><td>✅</td><td>SMBs, retail</td></tr>
+      <tr><td><strong>Business</strong></td><td>PKR 60,000 (~$216)</td><td>20,000 min</td><td>✅</td><td>✅</td><td>Banks, telecom</td></tr>
+      <tr><td><strong>Enterprise</strong></td><td>Custom</td><td>Unlimited</td><td>✅</td><td>✅</td><td>Regulated entities</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="callout danger">
+    <div class="callout-icon">🏛️</div>
+    <div class="callout-body">
+      <strong>SBP Regulatory Note — Banking Sector</strong>
+      <p>State Bank of Pakistan regulations for banking and fintech require data
+      residency within Pakistan. For regulated tenants, VaaS must route through
+      Azure Pakistan (Islamabad DC) as origin. This is a hard requirement before
+      onboarding any SBP-regulated institution. Budget for Azure Pakistan
+      instance in enterprise pricing.</p>
+    </div>
+  </div>
+
+  <hr/>
+
+  <!-- ════════════════════════════════════════════════════════════
+       APPENDIX B — ANTIGRAVITY HARNESS PROMPT
+  ═════════════════════════════════════════════════════════════ -->
+
+  <h2 id="app-b"><span class="section-num">B</span>Appendix B: Google Antigravity IDE 2.0 — Harness Prompt</h2>
+
+  <p class="text-muted">
+    Copy this entire block as the system/project prompt when opening VaaS in Antigravity IDE 2.0.
+    Update the "Current Implementation State" section daily.
+  </p>
+
+  <pre><code><span class="cm">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ANTIGRAVITY HARNESS PROMPT — VaaS Implementation
+Version: 1.0 | Date: 07-Jun-2026
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+
+<span class="fn">## PROJECT IDENTITY</span>
+You are implementing VaaS (Voice as a Service) — a production-grade,
+multi-tenant SaaS platform for voice and text AI bots.
+
+Repository:        github.com/[org]/vaas
+Architecture Spec: [Google Doc URL — pin in Google Chat #vaas-architecture]
+Current Phase:     MVP Phase 1 — Voice/Text Communication
+Stack:             TypeScript monorepo (Turborepo + pnpm) on Cloudflare
+
+<span class="fn">## ABSOLUTE RULES — NEVER VIOLATE</span>
+
+<span class="num">1.</span> CLOUDFLARE ONLY: All code targets CF Workers/Pages/DO runtime.
+   No Node.js-only APIs. No fs, path, net, child_process.
+   Verify CF Workers compatibility before using any npm package.
+   Reference: developers.cloudflare.com/workers/runtime-apis/
+
+<span class="num">2.</span> DRIZZLE NOT PRISMA: ORM is Drizzle with @neondatabase/serverless
+   HTTP driver. Prisma is incompatible with CF Workers — never suggest it.
+   Schema: packages/schema/src/index.ts
+
+<span class="num">3.</span> CF VOICE AGENT FIRST: WebRTC and session management use
+   @cloudflare/agents SDK. VaaSAgent extends AiAgent from this SDK.
+   Never build custom WebRTC negotiation from scratch.
+   Reference: developers.cloudflare.com/agents/communication-channels/voice/
+
+<span class="num">4.</span> NO LOCAL TESTING: All testing on CF platform.
+   Use wrangler deploy --env preview for dev iteration.
+   Use wrangler tail for live log streaming.
+   Never suggest wrangler dev (local mode) — CF features don't work locally.
+
+<span class="num">5.</span> MODULAR PROVIDERS: Every AI provider = isolated module in
+   apps/worker/src/providers/{bidi,stt,llm,tts}/{provider-name}/
+   No shared logic between providers. Adding = new dir only.
+
+<span class="num">6.</span> TENANT-AWARE FROM DAY 1: Every DB query, every service call,
+   every log line includes tenant_id.
+   MVP constant: DEFAULT_TENANT_ID = 'poc-tenant-001' (in env var)
+   The parameter is ALWAYS present, never hardcoded inline.
+
+<span class="num">7.</span> PRODUCTION SCHEMA: All tables from packages/schema/src/index.ts
+   created in migration 0001. No temporary schemas.
+
+<span class="num">8.</span> TYPE SAFETY: TypeScript strict mode throughout. No `any` types.
+   All API contracts in packages/types/src/
+   Shared types imported from types package — never redefined locally.
+
+<span class="num">9.</span> STREAMING FIRST: All LLM and TTS use streaming.
+   Never buffer complete LLM response before sending to client.
+   Use ReadableStream / AsyncIterable / streaming callbacks.
+
+<span class="num">10.</span> SECURITY BY DEFAULT: API keys via CF Secrets only.
+    Never in source code or wrangler.toml [vars].
+    Tenant context validated on every request.
+    Input sanitized before any LLM call (guardrail check).
+
+<span class="fn">## ARCHITECTURE DECISIONS (IMMUTABLE FOR MVP)</span>
+
+Provider Defaults:
+  Voice/Bidi:  Gemini 2.0 Flash Live (gemini-2.0-flash-live-001)
+  STT:         Deepgram Nova-3 (streaming)
+  LLM:         Gemini 2.0 Flash (text-only path)
+  TTS:         Google Chirp HD (best Urdu quality)
+  Embeddings:  BGE-M3 via CF Workers AI (free tier)
+  VectorStore: CF Vectorize (MVP) → Qdrant (production at scale)
+
+Infrastructure:
+  Agent/Session: CF Durable Objects (VaaSAgent extends AiAgent)
+  API Runtime:   CF Workers (TypeScript)
+  Frontend:      CF Pages (Next.js 15 App Router)
+  Database:      Neon Postgres (HTTP driver, no TCP pool)
+  Cache:         CF KV (edge config cache)
+  Storage:       CF R2 (documents, media)
+  Queue:         CF Queues (analytics, doc processing)
+  AI Proxy:      CF AI Gateway (all outbound AI calls)
+
+<span class="fn">## CURRENT IMPLEMENTATION STATE</span>
+<span class="cm">[UPDATE THIS SECTION DAILY — most important context for Antigravity]</span>
+
+Completed:
+  ☐ Monorepo structure (Turborepo + pnpm)
+  ☐ Drizzle schema v1 (all production tables)
+  ☐ wrangler.toml (preview + production environments)
+  ☐ GitHub Actions (deploy-preview, deploy-production, type-check, test)
+  ☐ GitHub → Google Chat webhook notifications
+  ☐ VaaSAgent shell (extends AiAgent)
+  ☐ Gemini Live provider module
+  ☐ Chat UI (Next.js + shadcn/ui)
+  ☐ Voice input + waveform visualization
+
+In Progress:
+  → [Current task — be specific, e.g., "Implementing RAG search in RAGRetrievalService"]
+
+Blocked:
+  → [Blockers or N/A]
+
+<span class="fn">## CODE QUALITY STANDARDS</span>
+
+Exports:       Every exported function has JSDoc @param + @returns
+Errors:        Every CF Worker handler has try/catch
+Error shape:   { error: string, code: string, requestId: string }
+Success shape: { data: T, requestId: string }
+Logging:       Structured JSON, always include tenantId, botId, sessionId
+               Use logger from packages/utils — never console.log
+Async:         ctx.waitUntil() for fire-and-forget analytics
+
+<span class="fn">## WHEN GENERATING CODE — ALWAYS / NEVER</span>
+
+ALWAYS:
+  ✅ Import shared interfaces from packages/types
+  ✅ Use Drizzle query builder (not raw SQL)
+  ✅ Include tenant_id in every DB operation
+  ✅ Handle CF 30s CPU time limit in long operations
+  ✅ Type env bindings as Env (see apps/worker/src/types/env.ts)
+  ✅ Return Response objects from Worker fetch handlers
+  ✅ ctx.waitUntil() for non-blocking analytics/logging
+
+NEVER:
+  ❌ Node.js built-ins (use Web Crypto API, not node:crypto)
+  ❌ setTimeout for async delays
+  ❌ Secrets in source code or wrangler.toml vars
+  ❌ Prisma or any Prisma-adjacent library
+  ❌ Raw CSS — Tailwind classes only
+  ❌ Skip error handling in async functions
+  ❌ Use `any` TypeScript type
+  ❌ Hardcode tenant_id, bot_id, or API keys inline</code></pre>
+
+  <hr/>
+
+  <!-- ════════════════════════════════════════════════════════════
+       APPENDIX C — ANTIGRAVITY SKILLS
+  ═════════════════════════════════════════════════════════════ -->
+
+  <h2 id="app-c"><span class="section-num">C</span>Appendix C: Antigravity IDE 2.0 — Skills YAML</h2>
+
+  <p class="text-muted">
+    Save as <code>.antigravity/skills.yaml</code> in project root.
+    Antigravity IDE 2.0 auto-loads this file when the project is opened.
+  </p>
+
+  <pre><code><span class="cm"># .antigravity/skills.yaml
+# VaaS Project Skills for Antigravity IDE 2.0
+# Auto-loaded on project open</span>
+
+skills:
+
+  - id: vaas-cf-worker-handler
+    name: <span class="str">"CF Worker Route Handler"</span>
+    description: >
+      Creates a Cloudflare Worker route handler following VaaS conventions:
+      structured error handling, tenant context extraction, typed Response.
+    triggers: [<span class="str">"create worker"</span>, <span class="str">"new api endpoint"</span>, <span class="str">"add route"</span>]
+    rules:
+      - <span class="str">"Always extract requestId = crypto.randomUUID() at handler start"</span>
+      - <span class="str">"Always wrap in try/catch returning structured error Response"</span>
+      - <span class="str">"Always call extractTenantContext(request, env) early"</span>
+      - <span class="str">"Return Response.json({ data, requestId }) for success"</span>
+      - <span class="str">"Return Response.json({ error, code, requestId }, {status}) for errors"</span>
+      - <span class="str">"Log using logger from packages/utils — not console.log"</span>
+
+  - id: vaas-provider-module
+    name: <span class="str">"Provider Module"</span>
+    description: >
+      Creates a new AI provider module (bidi, STT, LLM, or TTS) following
+      VaaS plug-n-play interface. Zero shared logic with other modules.
+    triggers: [<span class="str">"new provider"</span>, <span class="str">"add provider"</span>, <span class="str">"create provider module"</span>]
+    checklist:
+      - <span class="str">"Implement ConversationPipeline or STTModule/LLMModule/TTSModule interface"</span>
+      - <span class="str">"Include error-map.ts for provider-specific error translation"</span>
+      - <span class="str">"Export PROVIDER_VOICES constant if TTS/bidi module"</span>
+      - <span class="str">"Implement healthCheck() → HealthStatus"</span>
+      - <span class="str">"Handle streaming for audio and text (never buffer full response)"</span>
+      - <span class="str">"No imports from other provider modules"</span>
+      - <span class="str">"Register in apps/worker/src/providers/registry.ts"</span>
+      - <span class="str">"Add README.md describing provider-specific config options"</span>
+
+  - id: vaas-drizzle-query
+    name: <span class="str">"Drizzle DB Query"</span>
+    description: >
+      Generates type-safe Drizzle query with tenant isolation, using
+      Neon HTTP driver compatible with CF Workers.
+    triggers: [<span class="str">"query database"</span>, <span class="str">"db query"</span>, <span class="str">"database operation"</span>]
+    rules:
+      - <span class="str">"Import table definitions from packages/schema/src"</span>
+      - <span class="str">"Always include .where(eq(table.tenantId, tenantCtx.tenantId))"</span>
+      - <span class="str">"Use neon() HTTP driver — never pg TCP pool (CF Workers incompatible)"</span>
+      - <span class="str">"Wrap in try/catch, re-throw as typed DatabaseError"</span>
+      - <span class="str">"Never raw SQL for tenant isolation — use Drizzle where clauses"</span>
+    template: |
+      <span class="kw">import</span> { db } <span class="kw">from</span> <span class="str">'../db/client'</span>;
+      <span class="kw">import</span> { [table] } <span class="kw">from</span> <span class="str">'packages/schema/src'</span>;
+      <span class="kw">import</span> { eq, and } <span class="kw">from</span> <span class="str">'drizzle-orm'</span>;
+
+      <span class="kw">const</span> result = <span class="kw">await</span> db
+        .<span class="fn">select</span>()
+        .<span class="fn">from</span>([table])
+        .<span class="fn">where</span>(<span class="fn">and</span>(
+          <span class="fn">eq</span>([table].tenantId, tenantCtx.tenantId),
+          <span class="cm">// additional conditions</span>
+        ));
+
+  - id: vaas-react-component
+    name: <span class="str">"VaaS React Component"</span>
+    description: >
+      Creates a React component: Tailwind CSS, shadcn/ui, Framer Motion,
+      strict TypeScript props. No inline styles except CSS variables.
+    triggers: [<span class="str">"new component"</span>, <span class="str">"create component"</span>, <span class="str">"add ui"</span>]
+    rules:
+      - <span class="str">"Tailwind classes only — no inline styles except CSS custom properties"</span>
+      - <span class="str">"Base primitives from shadcn/ui (Button, Card, Dialog, etc.)"</span>
+      - <span class="str">"Framer Motion (motion.div) for any animation"</span>
+      - <span class="str">"Explicit TypeScript props interface — no implicit any"</span>
+      - <span class="str">"Zustand store for cross-component state — avoid prop drilling >2 levels"</span>
+      - <span class="str">"Loading: Skeleton from shadcn/ui"</span>
+      - <span class="str">"Errors: Alert from shadcn/ui with destructive variant"</span>
+
+  - id: vaas-rag-operation
+    name: <span class="str">"RAG Pipeline Operation"</span>
+    description: >
+      Implements RAG using CF Vectorize + BGE-M3 embeddings via Workers AI.
+      Hybrid search with tenant+bot metadata filtering.
+    triggers: [<span class="str">"rag search"</span>, <span class="str">"vector search"</span>, <span class="str">"knowledge base query"</span>]
+    rules:
+      - <span class="str">"Use env.AI.run('@cf/baai/bge-m3') for embeddings (free)"</span>
+      - <span class="str">"Use env.KNOWLEDGE_VECTORIZE binding for vector operations"</span>
+      - <span class="str">"Always filter by tenantId AND botId in Vectorize metadata filter"</span>
+      - <span class="str">"Return top-K with similarity threshold (default: K=5, threshold=0.65)"</span>
+      - <span class="str">"Emit rag_hit/rag_miss analytics event via ctx.waitUntil"</span>
+      - <span class="str">"Log retrieval latency and scores for analytics"</span>
+
+  - id: vaas-mcp-tool
+    name: <span class="str">"MCP Tool Definition"</span>
+    description: >
+      Creates a new built-in MCP tool: JSON Schema input, guardrail check,
+      audit log, timeout handling, LLM-friendly error responses.
+    triggers: [<span class="str">"new tool"</span>, <span class="str">"add mcp tool"</span>, <span class="str">"create integration"</span>]
+    checklist:
+      - <span class="str">"JSON Schema inputSchema (compatible with LLM function calling)"</span>
+      - <span class="str">"Input validated against schema before execution"</span>
+      - <span class="str">"guardrails.checkToolCall() called before execution"</span>
+      - <span class="str">"Audit log entry via auditLog.record() after execution"</span>
+      - <span class="str">"Promise.race([execution, timeout(10_000)]) for timeout"</span>
+      - <span class="str">"Error response: descriptive string, not stack trace (LLM reads this)"</span>
+      - <span class="str">"Register in apps/worker/src/mcp/builtin-tools.ts"</span>
+
+  - id: vaas-analytics-event
+    name: <span class="str">"Analytics Event Emission"</span>
+    description: >
+      Emits structured analytics event to CF Queues. Always non-blocking
+      via ctx.waitUntil. Never awaited in hot path.
+    triggers: [<span class="str">"emit event"</span>, <span class="str">"analytics event"</span>, <span class="str">"track usage"</span>]
+    template: |
+      <span class="cm">// Non-blocking — never await this in the hot path</span>
+      ctx.<span class="fn">waitUntil</span>(
+        env.ANALYTICS_QUEUE.<span class="fn">send</span>({
+          type: <span class="str">'[EventType]'</span>,
+          tenantId: tenantCtx.tenantId,
+          botId: tenantCtx.botId,
+          sessionId: tenantCtx.sessionId,
+          timestamp: <span class="typ">Date</span>.<span class="fn">now</span>(),
+          metadata: {
+            <span class="cm">// event-specific fields</span>
+          }
+        } <span class="kw">satisfies</span> <span class="typ">SessionEvent</span>)
+      );
+
+  - id: vaas-error-types
+    name: <span class="str">"VaaS Error Types"</span>
+    description: >
+      Standard VaaS error hierarchy with typed errors, HTTP status codes,
+      and structured logging.
+    triggers: [<span class="str">"error handling"</span>, <span class="str">"typed error"</span>, <span class="str">"error class"</span>]
+    template: |
+      <span class="kw">class</span> <span class="typ">VaaSError</span> <span class="kw">extends</span> <span class="typ">Error</span> {
+        <span class="kw">constructor</span>(
+          message: <span class="typ">string</span>,
+          <span class="kw">public readonly</span> code: <span class="typ">string</span>,
+          <span class="kw">public readonly</span> statusCode: <span class="typ">number</span> = <span class="num">500</span>,
+          <span class="kw">public readonly</span> details?: <span class="typ">unknown</span>
+        ) { <span class="kw">super</span>(message); <span class="kw">this</span>.name = <span class="str">'VaaSError'</span>; }
+      }
+      <span class="kw">class</span> <span class="typ">TenantNotFoundError</span>   <span class="kw">extends</span> <span class="typ">VaaSError</span> { ... <span class="cm">// 404</span> }
+      <span class="kw">class</span> <span class="typ">ProviderError</span>         <span class="kw">extends</span> <span class="typ">VaaSError</span> { ... <span class="cm">// 502</span> }
+      <span class="kw">class</span> <span class="typ">RateLimitError</span>        <span class="kw">extends</span> <span class="typ">VaaSError</span> { ... <span class="cm">// 429</span> }
+      <span class="kw">class</span> <span class="typ">InvalidAPIKeyError</span>    <span class="kw">extends</span> <span class="typ">VaaSError</span> { ... <span class="cm">// 401</span> }
+      <span class="kw">class</span> <span class="typ">GuardrailViolationError</span> <span class="kw">extends</span> <span class="typ">VaaSError</span> { ... <span class="cm">// 422</span> }
+      <span class="kw">class</span> <span class="typ">ToolTimeoutError</span>       <span class="kw">extends</span> <span class="typ">VaaSError</span> { ... <span class="cm">// 504</span> }
+      <span class="kw">class</span> <span class="typ">DatabaseError</span>          <span class="kw">extends</span> <span class="typ">VaaSError</span> { ... <span class="cm">// 500</span> }
+
+  - id: vaas-deployment-check
+    name: <span class="str">"Pre-Deployment Checklist"</span>
+    description: >
+      Runs through pre-deployment verification before creating a PR or
+      suggesting a merge to main.
+    triggers: [<span class="str">"ready to deploy"</span>, <span class="str">"create pr"</span>, <span class="str">"pre-deploy"</span>]
+    checklist:
+      - <span class="str">"pnpm turbo type-check passes (zero TypeScript errors)"</span>
+      - <span class="str">"No hardcoded API keys, tenant IDs, or secrets in diff"</span>
+      - <span class="str">"New DB tables added to packages/schema/src/index.ts"</span>
+      - <span class="str">"pnpm --filter worker db:generate run after schema changes"</span>
+      - <span class="str">"New provider modules registered in providers/registry.ts"</span>
+      - <span class="str">"wrangler.toml updated if new CF bindings added"</span>
+      - <span class="str">"New CF secrets documented in .env.example (keys only, no values)"</span>
+      - <span class="str">"PR description includes: what changed + how to test + CF preview URL"</span>
+      - <span class="str">"Google Doc spec updated if architecture changed"</span></code></pre>
+
+  <hr/>
+
+  <!-- ════════════════════════════════════════════════════════════
+       APPENDIX D — TECHNOLOGY STACK
+  ═════════════════════════════════════════════════════════════ -->
+
+  <h2 id="app-d"><span class="section-num">D</span>Appendix D: Technology Stack Summary</h2>
+
+  <div class="table-wrap">
+  <table class="stack-table">
+    <thead>
+      <tr><th>Layer</th><th>Technology</th><th>Rationale</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Voice Transport</td><td>CF Voice Agent (<code>@cloudflare/agents</code>)</td><td>WebRTC + DO session at edge — no custom signalling</td></tr>
+      <tr><td>Session State</td><td>CF Durable Objects (<code>VaaSAgent extends AiAgent</code>)</td><td>Stateful WebSocket/WebRTC sessions at edge PoP</td></tr>
+      <tr><td>Edge Compute</td><td>Cloudflare Workers (TypeScript)</td><td>300+ PoPs, &lt;1ms cold start, CF ecosystem native</td></tr>
+      <tr><td>Frontend</td><td>Next.js 15 App Router on CF Pages</td><td>SSR + edge rendering, auto preview deploys</td></tr>
+      <tr><td>UI Components</td><td>shadcn/ui + Tailwind CSS v4</td><td>Accessible, unstyled primitives + utility CSS</td></tr>
+      <tr><td>Animations</td><td>Framer Motion</td><td>60fps declarative animations for voice waveforms</td></tr>
+      <tr><td>Database</td><td>Neon Postgres (serverless HTTP driver)</td><td>Only Postgres driver compatible with CF Workers</td></tr>
+      <tr><td>ORM</td><td>Drizzle ORM</td><td>Type-safe, CF Workers compatible — Prisma is NOT</td></tr>
+      <tr><td>Vector Store (MVP)</td><td>Cloudflare Vectorize</td><td>CF-native, free 5M vectors, hybrid search, zero ops</td></tr>
+      <tr><td>Vector Store (Prod)</td><td>Qdrant (self-hosted / cloud)</td><td>Advanced HNSW tuning, INT8 quantization, scale</td></tr>
+      <tr><td>Embeddings</td><td>CF Workers AI — BGE-M3</td><td>Free tier, multilingual (Urdu support), CF-native</td></tr>
+      <tr><td>Cache</td><td>Cloudflare KV</td><td>Global edge cache for tenant config, BYOK keys</td></tr>
+      <tr><td>Storage</td><td>Cloudflare R2</td><td>Zero egress cost for documents and media</td></tr>
+      <tr><td>Queue</td><td>Cloudflare Queues</td><td>Analytics events, document processing — no external MQ</td></tr>
+      <tr><td>AI Proxy</td><td>Cloudflare AI Gateway</td><td>Unified logging, semantic caching, rate limiting</td></tr>
+      <tr><td>Default LLM Voice</td><td>Gemini 2.0 Flash Live</td><td>Best cost/latency/Urdu quality for Pakistan market</td></tr>
+      <tr><td>Default STT (3-stage)</td><td>Deepgram Nova-3</td><td>Best streaming latency, Urdu beta improving</td></tr>
+      <tr><td>Default TTS (3-stage)</td><td>Google Chirp HD</td><td>Best Urdu TTS quality available</td></tr>
+      <tr><td>Auth (Production)</td><td>Clerk</td><td>Google SSO, multi-tenant teams, CF Workers SDK</td></tr>
+      <tr><td>Billing (Production)</td><td>Stripe</td><td>Usage-based + subscription, PKR currency support</td></tr>
+      <tr><td>Monorepo</td><td>Turborepo + pnpm workspaces</td><td>Fast incremental builds, shared packages</td></tr>
+      <tr><td>CI/CD</td><td>GitHub Actions + Wrangler Action</td><td>Auto preview deploys per PR, main → production gate</td></tr>
+      <tr><td>Collaboration</td><td>Google Docs (spec) + GitHub Issues (tasks)</td><td>Google ecosystem for docs; GitHub for code-linked tasks</td></tr>
+      <tr><td>Issue Mirror</td><td>GitHub Issues → Google Sheets (via Actions)</td><td>Stakeholder visibility without leaving Google ecosystem</td></tr>
+      <tr><td>Notifications</td><td>GitHub webhooks → Google Chat Spaces</td><td>PR/deploy/issue updates in Google Chat</td></tr>
+      <tr><td>Testing</td><td>Vitest (unit) + CF Preview (integration)</td><td>No local CF testing — preview envs for all integration</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <hr/>
+
+  <!-- ════════════════════════════════════════════════════════════
+       APPENDIX E — GOOGLE COLLAB GUIDE
+  ═════════════════════════════════════════════════════════════ -->
+
+  <h2 id="app-e"><span class="section-num">E</span>Appendix E: Google Ecosystem Collaboration Guide</h2>
+
+  <h3>E.1 Workspace Structure (Google Drive)</h3>
+
+  <pre><code>Google Drive: VaaS Project/
+├── 📄 Architecture Spec v3.0 (this document — Google Doc)
+├── 📄 Decision Log (ADRs)
+├── 📄 Meeting Notes/
+├── 📊 Cost Analysis (Google Sheets)
+├── 📊 Issue Tracker Mirror (GitHub → Sheets sync)
+├── 📊 Sprint Board (Google Sheets kanban)
+├── 🖼️  Architecture Diagrams (Google Drawings / Lucidchart)
+├── 📁 Provider Research/
+└── 📁 Client Proposals/</code></pre>
+
+  <h3>E.2 GitHub → Google Chat Integration</h3>
+
+  <pre><code><span class="cm"># .github/workflows/notify-chat.yml</span>
+<span class="fn">name</span>: Notify Google Chat
+<span class="fn">on</span>:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, closed, merged]
+  deployment_status: {}
+
+<span class="fn">jobs</span>:
+  <span class="fn">notify</span>:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send to Google Chat Space
+        run: |
+          curl -X POST <span class="str">"${{ secrets.GOOGLE_CHAT_WEBHOOK }}"</span> \
+            -H <span class="str">'Content-Type: application/json'</span> \
+            -d <span class="str">'{
+              "text": "🚀 *VaaS Update*\n${{ github.event_name }}: ${{ github.event.pull_request.title || github.event.head_commit.message }}\nBy: ${{ github.actor }}\nURL: ${{ github.event.pull_request.html_url || github.event.head_commit.url }}"
+            }'</span></code></pre>
+
+  <h3>E.3 GitHub Issues → Google Sheets Sync</h3>
+
+  <pre><code><span class="cm"># .github/workflows/sync-issues-sheets.yml</span>
+<span class="fn">name</span>: Sync Issues to Google Sheets
+<span class="fn">on</span>:
+  issues:
+    types: [opened, closed, labeled, assigned]
+
+<span class="fn">jobs</span>:
+  <span class="fn">sync</span>:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync to Sheets
+        uses: actions/github-script@v7
+        with:
+          script: |
+            <span class="cm">// Call Google Sheets API via service account</span>
+            <span class="cm">// Append/update row for this issue</span>
+            <span class="kw">const</span> { google } = require(<span class="str">'googleapis'</span>);
+            <span class="kw">const</span> issue = context.payload.issue;
+            <span class="cm">// ... sheets.spreadsheets.values.append()</span>
+        env:
+          SHEETS_ID: ${{ secrets.GOOGLE_SHEETS_ISSUE_TRACKER_ID }}
+          GOOGLE_SA_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_KEY }}</code></pre>
+
+  <h3>E.4 How to Publish Updated HTML from Google Docs</h3>
+
+  <ol>
+    <li>Edit the spec in Google Docs (primary editing surface)</li>
+    <li>When a milestone is reached: <strong>File → Download → Web Page (.html, zipped)</strong></li>
+    <li>Unzip, copy the HTML content, commit to <code>/docs/spec.html</code> in the GitHub repo</li>
+    <li>GitHub Pages auto-publishes from <code>/docs</code> folder on the main branch</li>
+    <li>The published URL becomes the permanent shareable link for stakeholders</li>
+  </ol>
+
+  <div class="callout info">
+    <div class="callout-icon">💬</div>
+    <div class="callout-body">
+      <strong>Commenting Protocol</strong>
+      <p>All spec reviews happen in Google Docs using
+      <em>Insert → Comment</em> (<kbd>Ctrl+Alt+M</kbd> / <kbd>⌘+Option+M</kbd>).
+      Resolved comments are archived in the doc.
+      Architecture Decision Records (ADRs) are logged in the
+      <em>Decision Log</em> Google Doc and referenced in commit messages
+      as <code>ADR-NNN</code>. GitHub Issues are used only for
+      implementation-level tasks with code linkage.</p>
+    </div>
+  </div>
+
+  <h3>E.5 Recommended Google Workspace Apps</h3>
+
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Purpose</th><th>Tool</th><th>Notes</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Spec & documentation</td><td>Google Docs</td><td>Primary collab surface, inline comments</td></tr>
+      <tr><td>Cost & data analysis</td><td>Google Sheets</td><td>Cost calculator, issue mirror, sprint board</td></tr>
+      <tr><td>Architecture diagrams</td><td>Google Drawings / Lucidchart add-on</td><td>Embedded in Docs</td></tr>
+      <tr><td>Presentations</td><td>Google Slides</td><td>Investor / client demos</td></tr>
+      <tr><td>Team communication</td><td>Google Chat Spaces</td><td>Channels: #architecture, #deployments, #daily</td></tr>
+      <tr><td>Video walkthroughs</td><td>Google Meet + Record</td><td>Architecture reviews, stored in Drive</td></tr>
+      <tr><td>Issue tracking</td><td>GitHub Issues + Sheets mirror</td><td>Engineers use GitHub; stakeholders use Sheets</td></tr>
+      <tr><td>Code & CI/CD</td><td>GitHub</td><td>Source of truth for code and deployments</td></tr>
+      <tr><td>AI pair programming</td><td>Google Antigravity IDE 2.0</td><td>With harness prompt + skills from Appendix B/C</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <hr/>
+
+  <div class="text-muted" style="text-align:center;padding:2rem 0;">
+    VaaS Architecture &amp; Implementation Specification v3.0<br/>
+    Confidential · 07 June 2026<br/>
+    Canonical version: Google Docs (link in Google Chat <em>#vaas-architecture</em>)<br/>
+    Published version: GitHub Pages /docs/spec.html
+  </div>
+
+</div><!-- .content-wrapper -->
+</main>
+
+<script>
+  // Active nav highlighting on scroll
+  const sections = document.querySelectorAll('h2[id], h3[id]');
+  const navLinks = document.querySelectorAll('#sidebar nav a');
+
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        navLinks.forEach(link => {
+          link.classList.toggle(
+            'active',
+            link.getAttribute('href') === '#' + entry.target.id
+          );
+        });
+      }
+    });
+  }, { rootMargin: '-20% 0px -70% 0px' });
+
+  sections.forEach(s => observer.observe(s));
+</script>
+</body>
+</html>
+

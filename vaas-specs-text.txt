@@ -1,0 +1,4687 @@
+
+
+VaaS — Architecture & Implementation Specification v3.0
+
+V
+
+aa
+
+S
+
+Architecture Spec v3.0 · Jun 2026
+
+Document
+
+Table of Contents
+
+Collaboration Setup
+
+Part I — Architecture
+
+1. Executive Summary
+
+2. Assumptions & Questions
+
+3. System Overview
+
+4. CF Voice Agent Integration
+
+5. Multi-Tenancy Design
+
+6. Infrastructure (Cloudflare)
+
+7. Pipeline Architecture
+
+8. Provider Module System
+
+9. RAG & Knowledge Base
+
+10. Integration Layer (MCP)
+
+11. Bot Configuration
+
+12. Branding & Widget
+
+13. BYOK & Key Management
+
+14. Data Architecture
+
+15. Security Architecture
+
+16. Observability
+
+17. Billing & Plans
+
+18. Onboarding Flow
+
+Part II — Implementation
+
+19. MVP / PoC Plan
+
+20. Phase 1 — Voice/Text
+
+21. Phase 2 — Bot Config
+
+22. Phase 3 — RAG
+
+23. Phase 4 — MCP
+
+24. CF-Only Test Strategy
+
+25. GitHub + CI/CD
+
+26. DB Schema (Drizzle)
+
+27. Roadmap
+
+28. Risk Register
+
+Appendices
+
+A. Pakistan Cost Analysis
+
+B. Antigravity Harness Prompt
+
+C. Antigravity Skills
+
+D. Technology Stack Summary
+
+E. Google Collab Guide
+
+    VaaS · Confidential
+
+    Last updated: 07 Jun 2026
+  
+
+Confidential — Internal Architecture
+
+V
+
+aa
+
+S
+      
+
+·
+
+      Voice as a Service
+
+      Architecture, Implementation & Cost Specification — Consolidated
+    
+
+Version
+
+3.0
+
+Date
+
+07 Jun 2026
+
+Status
+
+Active Draft
+
+Supersedes
+
+v1.0, v2.0
+
+Phase
+
+MVP Phase 1
+
+Classification
+
+Internal
+
+📝
+
+Collaboration & Review
+
+        This document is the 
+
+canonical source of truth
+
+.
+        The authoritative editable version lives in
+        
+
+Google Docs
+
+ (link pinned in Google Chat Space
+        
+
+#vaas-architecture
+
+). This HTML is the published/rendered
+        form, auto-generated from Docs via the export workflow described
+        in 
+
+Appendix E
+
+.
+        To comment or suggest changes: open the Google Doc and use
+        
+
+Insert → Comment
+
+ (
+
+Ctrl+Alt+M
+
+).
+        GitHub Issues are used for implementation-level tasks;
+        see 
+
+Appendix E
+
+ for the GitHub ↔ Google
+        Sheets issue mirror setup.
+      
+
+§
+
+Table of Contents
+
+01
+
+Executive Summary
+
+02
+
+Clarifying Questions & Assumptions
+
+03
+
+System Architecture Overview
+
+04
+
+CF Voice Agent Integration
+
+05
+
+Multi-Tenancy Design
+
+06
+
+Infrastructure (Cloudflare-First)
+
+07
+
+Pipeline Architecture
+
+08
+
+Provider Module System
+
+09
+
+RAG & Knowledge Base
+
+10
+
+Backend Integration (MCP)
+
+11
+
+Bot Configuration & Behavior
+
+12
+
+Branding & Widget System
+
+13
+
+BYOK & Key Management
+
+14
+
+Data Architecture
+
+15
+
+Security Architecture
+
+16
+
+Observability & Analytics
+
+17
+
+Billing & Plans
+
+18
+
+Onboarding Flow
+
+19
+
+MVP / PoC Phased Plan
+
+24
+
+CF-Only Testing Strategy
+
+25
+
+GitHub Repo & CI/CD
+
+26
+
+Database Schema (Drizzle)
+
+27
+
+Implementation Roadmap
+
+28
+
+Risk Register
+
+A
+
+Pakistan Cost Analysis
+
+B
+
+Antigravity Harness Prompt
+
+C
+
+Antigravity Skills YAML
+
+D
+
+Technology Stack Summary
+
+E
+
+Google Ecosystem Collab Guide
+
+01
+
+Executive Summary & Strategic Overview
+
+    VaaS is a 
+
+multi-tenant, white-label, voice and chat bot platform
+
+    that enables businesses of all sizes to deploy intelligent, real-time
+    conversational agents powered by state-of-the-art AI — without requiring
+    deep AI or infrastructure expertise.
+  
+
+Core Differentiators
+
+Differentiator
+
+Description
+
+Status
+
+CF Voice Agent Native
+
+Built on Cloudflare's AiAgent + WebRTC — no custom signalling
+
+Foundation
+
+Sub-400ms Voice Latency
+
+Cloudflare edge PoPs + bidi streaming + speculative RAG
+
+Target
+
+True Plug-n-Play Providers
+
+Swap STT/LLM/TTS per-tenant, zero downtime
+
+Design
+
+BYOK First-Class
+
+Built into permission and billing model from day 1
+
+Design
+
+MCP-Native Integration
+
+First-class Model Context Protocol tool support
+
+Phase 4
+
+Urdu/Pakistan-Ready
+
+Google Chirp HD + Gemini Live for South Asia market
+
+Design
+
+White-Label Ready
+
+Full CSS theming down to widget level
+
+Phase 2
+
+Technical Philosophy
+
+┌─────────────────────────────────────────────────────────┐
+│              CORE DESIGN PRINCIPLES                      │
+│                                                          │
+│  1. CF-Native First:  CF Voice Agent as transport layer  │
+│  2. Edge-First:       Process closest to user possible   │
+│  3. Module-First:     Every provider = isolated module   │
+│  4. Tenant-First:     Isolation by default               │
+│  5. Observe-First:    Instrument everything from day one  │
+│  6. Google-Ecosystem: Collab, auth, AI in Google stack   │
+└─────────────────────────────────────────────────────────┘
+
+02
+
+Clarifying Questions & Working Assumptions
+
+#
+
+Question
+
+Working Assumption
+
+B1
+
+B2B-only or also B2C?
+
+B2B — businesses deploy bots for their end-users
+
+B2
+
+Freemium or paid-only?
+
+Freemium with usage limits
+
+B3
+
+Revenue model?
+
+Subscription base + usage overage (hybrid)
+
+B4
+
+Resell AI calls or pass-through?
+
+Resell by default; BYOK as premium feature
+
+B5
+
+Launch geography?
+
+Pakistan-first, then global via CF PoPs
+
+B6
+
+Compliance?
+
+GDPR-ready at launch; SBP guidelines for PK banking
+
+T1
+
+Phone/PSTN at launch?
+
+Web-first; Twilio/PSTN as Phase 2
+
+T2
+
+Max concurrent sessions?
+
+100 concurrent MVP; scale to 10k+
+
+T3
+
+Conversation persistence?
+
+Configurable per tenant (30–180 days)
+
+T4
+
+Local testing?
+
+NO — CF platform exclusively, preview envs for all testing
+
+R1
+
+Max document size (free)?
+
+50MB / 10 docs per bot
+
+R2
+
+Supported file types?
+
+PDF, DOCX, TXT, MD, HTML, XLSX, URL, YouTube
+
+03
+
+System Architecture Overview
+
+┌─────────────────────────────────────────────────────────────────────┐
+│                    VaaS HIGH-LEVEL ARCHITECTURE                      │
+│                     (CF Voice Agent at Core)                         │
+│                                                                      │
+│  CLIENT LAYER                                                        │
+│  ┌────────────────────────────────────────────────────────────────┐ │
+│  │  VaaS Widget (Lit Web Component / React)                        │ │
+│  │  └── wraps @cloudflare/agents useVoice() hook                  │ │
+│  │  └── adds: branding, RAG status, tool call indicators,         │ │
+│  │      conversation history, text+voice dual mode                 │ │
+│  └───────────────────────────┬────────────────────────────────────┘ │
+│                              │ WebRTC (CF Voice Agent transport)     │
+│  CF AGENT LAYER (Durable Objects)                                    │
+│  ┌────────────────────────────────────────────────────────────────┐ │
+│  │  VaaSAgent extends AiAgent (@cloudflare/agents)                │ │
+│  │  ├── Tenant context injection + validation                     │ │
+│  │  ├── Pipeline mode routing (Bidi vs 3-Stage)                   │ │
+│  │  ├── Speculative RAG prefetch on voice-start event             │ │
+│  │  ├── MCP tool bridge (CF tools → VaaS MCP hub)                 │ │
+│  │  ├── Guardrail enforcement (pre/post LLM)                      │ │
+│  │  ├── Usage metering (non-blocking via ctx.waitUntil)           │ │
+│  │  └── Session analytics event stream                            │ │
+│  └───────────────────────────┬────────────────────────────────────┘ │
+│                              │                                       │
+│  PROVIDER MODULE LAYER                                               │
+│  ┌────────────────────────────────────────────────────────────────┐ │
+│  │  Pipeline Router → Provider Module Registry                     │ │
+│  │  ┌──────────────┐ ┌──────────────┐ ┌────────────────────────┐  │ │
+│  │  │ Gemini Live  │ │ OpenAI RT    │ │ 3-Stage Pipeline       │  │ │
+│  │  │ Module       │ │ Module       │ │ (STT + LLM + TTS)      │  │ │
+│  │  └──────────────┘ └──────────────┘ └────────────────────────┘  │ │
+│  └────────────────────────────────────────────────────────────────┘ │
+│                                                                      │
+│  DATA / SERVICES LAYER                                               │
+│  ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌───────────┐  │
+│  │  Neon        │ │  CF          │ │  CF KV       │ │ CF R2     │  │
+│  │  Postgres    │ │  Vectorize   │ │  (Config     │ │ (Media /  │  │
+│  │  (Drizzle)   │ │  (RAG MVP)   │ │   Cache)     │ │  Docs)    │  │
+│  └──────────────┘ └──────────────┘ └──────────────┘ └───────────┘  │
+└─────────────────────────────────────────────────────────────────────┘
+
+04
+
+Cloudflare Voice Agent Integration
+
+Analysis: CF Voice Agent as VaaS Foundation
+
+    Cloudflare's Voice Agent API (
+
+developers.cloudflare.com/agents/communication-channels/voice/
+
+)
+    provides WebRTC transport, Durable Object session persistence, and the
+    
+
+AiAgent
+
+ base class. The verdict is: 
+
+use it as the
+    transport and session foundation; replace only the provider backend
+    with VaaS's pluggable module system.
+
+Component
+
+Use CF Voice?
+
+VaaS Extension
+
+WebRTC transport
+
+✅ Use as-is
+
+None
+
+Client SDK (
+
+useVoice
+
+)
+
+✅ Use as-is
+
+Wrap in VaaS widget
+
+Durable Object session
+
+✅ Extend
+
+Add tenant context
+
+AiAgent base class
+
+✅ Extend
+
+Override backend logic
+
+Tool calling system
+
+✅ Extend
+
+Bridge to MCP hub
+
+Provider backend
+
+⚠️ Replace
+
+VaaS Provider Modules
+
+Multi-tenancy
+
+❌ Add
+
+TenantContext middleware
+
+RAG integration
+
+❌ Add
+
+VaaS RAG service
+
+BYOK management
+
+❌ Add
+
+VaaS BYOK manager
+
+Branding / theming
+
+❌ Add
+
+VaaS widget layer
+
+Analytics / billing
+
+❌ Add
+
+VaaS observability
+
+VaaSAgent Core (Extending AiAgent)
+
+// apps/worker/src/agent/VaaSAgent.ts
+
+import
+
+ { AiAgent, 
+
+Connection
+
+, 
+
+ConnectionContext
+
+ }
+  
+
+from
+
+ 
+
+'@cloudflare/agents'
+
+;
+
+import type
+
+ { 
+
+Env
+
+ } 
+
+from
+
+ 
+
+'../types/env'
+
+;
+
+export class
+
+ 
+
+VaaSAgent
+
+ 
+
+extends
+
+ 
+
+AiAgent
+
+<
+
+Env
+
+> {
+
+  
+
+private
+
+ tenantCtx: 
+
+TenantContext
+
+ | 
+
+null
+
+ = 
+
+null
+
+;
+  
+
+private
+
+ pipelineRouter: 
+
+PipelineRouter
+
+;
+  
+
+private
+
+ ragService: 
+
+RAGRetrievalService
+
+;
+  
+
+private
+
+ mcpHub: 
+
+MCPIntegrationHub
+
+;
+  
+
+private
+
+ metering: 
+
+UsageMeteringService
+
+;
+  
+
+private
+
+ guardrails: 
+
+GuardrailEnforcer
+
+;
+
+  
+
+async
+
+ 
+
+onStart
+
+(): 
+
+Promise
+
+<
+
+void
+
+> {
+    
+
+// Initialize services — called once when DO starts
+
+    
+
+this
+
+.pipelineRouter = 
+
+new
+
+ 
+
+PipelineRouter
+
+(
+
+this
+
+.env);
+    
+
+this
+
+.ragService      = 
+
+new
+
+ 
+
+RAGRetrievalService
+
+(
+
+this
+
+.env);
+    
+
+this
+
+.mcpHub          = 
+
+new
+
+ 
+
+MCPIntegrationHub
+
+(
+
+this
+
+.env);
+    
+
+this
+
+.metering        = 
+
+new
+
+ 
+
+UsageMeteringService
+
+(
+
+this
+
+.env);
+    
+
+this
+
+.guardrails      = 
+
+new
+
+ 
+
+GuardrailEnforcer
+
+(
+
+this
+
+.env);
+  }
+
+  
+
+async
+
+ 
+
+onConnect
+
+(connection: 
+
+Connection
+
+, ctx: 
+
+ConnectionContext
+
+) {
+    
+
+const
+
+ url    = 
+
+new
+
+ 
+
+URL
+
+(ctx.request.url);
+    
+
+const
+
+ botId  = url.searchParams.
+
+get
+
+(
+
+'botId'
+
+)!;
+    
+
+const
+
+ token  = url.searchParams.
+
+get
+
+(
+
+'token'
+
+)!;
+
+    
+
+this
+
+.tenantCtx = 
+
+await this
+
+.
+
+validateAndBuildContext
+
+(token, botId);
+    
+
+const
+
+ botConfig = 
+
+await this
+
+.
+
+loadBotConfig
+
+(
+
+this
+
+.tenantCtx);
+    
+
+const
+
+ pipeline  = 
+
+await this
+
+.pipelineRouter.
+
+route
+
+(
+
+this
+
+.tenantCtx, botConfig);
+    
+
+const
+
+ mcpTools  = 
+
+await this
+
+.mcpHub.
+
+getAvailableTools
+
+(
+      
+
+this
+
+.tenantCtx.tenantId, botId
+    );
+
+    
+
+await this
+
+.
+
+configureSession
+
+(pipeline, botConfig, mcpTools);
+    
+
+this
+
+.ctx.
+
+waitUntil
+
+(
+
+this
+
+.metering.
+
+recordSessionStart
+
+(
+
+this
+
+.tenantCtx));
+  }
+
+  
+
+async
+
+ 
+
+onVoiceStart
+
+() {
+    
+
+// Speculative RAG warm — fires while user is still speaking
+
+    
+
+this
+
+.ctx.
+
+waitUntil
+
+(
+
+this
+
+.ragService.
+
+warmCache
+
+(
+
+this
+
+.tenantCtx!));
+  }
+
+  
+
+// Tool bridge: CF tool system → VaaS MCP hub
+
+  tools = {
+    
+
+search_knowledge_base
+
+: 
+
+async
+
+ (args: { query: 
+
+string
+
+ }) =>
+      
+
+this
+
+.ragService.
+
+search
+
+(
+        args.query, 
+
+this
+
+.tenantCtx!.tenantId, 
+
+this
+
+.tenantCtx!.botId
+      ),
+    
+
+// Additional MCP tools injected dynamically at session init
+
+    ...
+
+this
+
+.
+
+buildMCPToolBridge
+
+(),
+  };
+
+  
+
+async
+
+ 
+
+onDisconnect
+
+() {
+    
+
+await this
+
+.metering.
+
+recordSessionEnd
+
+(
+
+this
+
+.tenantCtx!);
+  }
+
+  
+
+async
+
+ 
+
+onError
+
+(connection: 
+
+Connection
+
+, error: 
+
+Error
+
+) {
+    
+
+await this
+
+.metering.
+
+recordError
+
+(
+
+this
+
+.tenantCtx!, error);
+    
+
+await this
+
+.
+
+attemptFallbackProvider
+
+(connection, error);
+  }
+}
+
+05
+
+Multi-Tenancy Design
+
+VaaS uses a 
+
+Shared Infrastructure, Isolated Data
+
+ model
+  with clear paths to dedicated infrastructure for enterprise plans.
+
+Tier
+
+DB Isolation
+
+Compute
+
+Vector Store
+
+Starter
+
+Row-level security (RLS)
+
+Shared
+
+Shared namespace, filtered by tenant_id
+
+Growth
+
+Schema per tenant
+
+Shared
+
+Dedicated Vectorize index
+
+Business
+
+Schema isolation
+
+Priority pool
+
+Dedicated Vectorize index
+
+Enterprise
+
+Dedicated DB option
+
+Dedicated
+
+Dedicated Qdrant cluster
+
+⚠️
+
+SBP / Pakistan Banking Compliance
+
+State Bank of Pakistan regulations for banking and fintech sectors
+      may require data residency within Pakistan. For regulated tenants,
+      route origin compute through Azure Pakistan (Islamabad DC) with
+      Cloudflare edge for compute only. This is a hard blocker for
+      banking use cases — clarify before onboarding regulated tenants.
+
+06
+
+Infrastructure Layer (Cloudflare-First)
+
+CF Service
+
+VaaS Usage
+
+Latency Benefit
+
+Workers
+
+API gateway, request routing, auth middleware
+
+—
+
+Durable Objects
+
+VaaSAgent (WebRTC sessions, state)
+
+Eliminates origin round-trips
+
+Pages
+
+Dashboard SPA + widget CDN
+
+—
+
+KV
+
+Tenant config cache, feature flags, encrypted BYOK keys
+
+−100ms on session init
+
+R2
+
+Document storage, audio recordings, media
+
+Zero egress cost
+
+Queues
+
+Analytics events, document processing jobs
+
+Non-blocking I/O
+
+Vectorize
+
+RAG vector store (MVP, replacing external Qdrant)
+
+Lowest latency, CF-native
+
+Workers AI
+
+VAD (Silero), embeddings (BGE-M3 free tier)
+
+Near-zero for pre-processing
+
+AI Gateway
+
+All outbound AI calls — logging, caching, rate limits
+
+Semantic cache saves 20-40%
+
+Access
+
+Admin dashboard Zero Trust auth
+
+—
+
+💡
+
+MVP Simplification: CF Vectorize replaces Qdrant
+
+For MVP/PoC, Cloudflare Vectorize is used instead of Qdrant.
+      It is CF-native (zero additional service), supports hybrid search,
+      has a free tier of 5M vectors, and eliminates one external dependency.
+      The migration path to Qdrant for production scale is documented
+      in Section 9.
+
+07
+
+Voice/Chat Pipeline Architecture
+
+Pipeline Mode Comparison
+
+Dimension
+
+Bidi (Native Multimodal)
+
+3-Stage Pipeline
+
+Latency
+
+200–400ms
+
+450–1200ms (optimized)
+
+Quality
+
+Best (native audio understanding)
+
+Customizable per stage
+
+Cost
+
+Single provider billing
+
+Additive but flexible
+
+Flexibility
+
+Limited (locked to provider STT/TTS)
+
+Maximum — mix any provider
+
+Urdu support
+
+Excellent (Gemini Live)
+
+Excellent (Google STT + Chirp HD)
+
+Recommended for
+
+Default; most use cases
+
+Custom voice, BYOK cost control
+
+Key Latency Optimizations (3-Stage)
+
+Streaming token-to-TTS:
+
+ TTS synthesis begins as LLM emits first sentence — not after full response
+
+VAD-triggered early STT:
+
+ Streaming transcription starts before utterance ends (Deepgram interim results)
+
+Speculative RAG prefetch:
+
+ Search triggered on 
+
+onVoiceStart
+
+ with interim transcript signal
+
+Semantic LLM cache:
+
+ Via CF AI Gateway — FAQ-type queries return cached responses instantly
+
+08
+
+Provider Module System
+
+Module Architecture Philosophy
+
+Each provider is an 
+
+entirely self-contained module
+
+. No shared logic between providers.
+  Adding a provider = one new directory. Removing one = delete that directory. Zero other changes.
+
+apps/worker/src/providers/
+├── registry.ts                  
+
+# Module registration & discovery
+
+├── types.ts                     
+
+# Shared interfaces (no implementation)
+
+│
+├── bidi/
+│   ├── gemini-live/             
+
+# DEFAULT — Gemini 2.0 Flash Live
+
+│   │   ├── index.ts
+│   │   ├── connection.ts
+│   │   ├── audio-format.ts
+│   │   ├── session-config.ts
+│   │   ├── error-map.ts
+│   │   └── README.md
+│   ├── openai-realtime/
+│   └── custom-bidi/             
+
+# Template for custom providers
+
+│
+├── stt/
+│   ├── deepgram/                
+
+# DEFAULT 3-stage STT
+
+│   ├── google-stt/              
+
+# Best Urdu STT quality
+
+│   ├── openai-whisper/
+│   ├── azure-stt/               
+
+# ur-PK locale support
+
+│   ├── assemblyai/
+│   └── custom-stt/
+│
+├── llm/
+│   ├── google-gemini/           
+
+# DEFAULT LLM
+
+│   ├── openai-gpt/
+│   ├── anthropic-claude/
+│   ├── mistral/
+│   └── ollama/                  
+
+# Self-hosted models
+
+│
+└── tts/
+    ├── google-tts/              
+
+# Chirp HD — best Urdu TTS
+
+    ├── elevenlabs/
+    ├── openai-tts/
+    ├── azure-tts/               
+
+# ur-PK-AsadNeural voice
+
+    ├── cartesia/                
+
+# Ultra-low latency English
+
+    └── custom-tts/
+
+Provider
+
+Voice In
+
+Voice Out
+
+Streaming
+
+Function Call
+
+Urdu
+
+Gemini 2.0 Flash Live
+
+✅
+
+✅
+
+✅
+
+✅
+
+✅ Best
+
+OpenAI GPT-4o RT
+
+✅
+
+✅
+
+✅
+
+✅
+
+✅ Good
+
+Deepgram Nova-3
+
+✅
+
+—
+
+✅
+
+—
+
+⚠️ Beta
+
+Google STT Chirp
+
+✅
+
+—
+
+✅
+
+—
+
+✅ Best
+
+Azure STT ur-PK
+
+✅
+
+—
+
+✅
+
+—
+
+✅ Good
+
+GPT-4o (text)
+
+—
+
+—
+
+✅
+
+✅
+
+✅ Good
+
+Claude 3.5 Haiku
+
+—
+
+—
+
+✅
+
+✅
+
+✅ Good
+
+Google Chirp HD TTS
+
+—
+
+✅
+
+✅
+
+—
+
+✅ Best
+
+Azure TTS ur-PK
+
+—
+
+✅
+
+✅
+
+—
+
+✅ Good
+
+ElevenLabs v3
+
+—
+
+✅
+
+✅
+
+—
+
+❌ No
+
+Cartesia Sonic
+
+—
+
+✅
+
+✅
+
+—
+
+❌ No
+
+09
+
+RAG & Knowledge Base System
+
+Ingestion Pipeline
+
+Source (PDF/URL/Text/YouTube)
+  → Extract & Clean (UnstructuredIO / custom extractors)
+  → Semantic Chunking (512 tokens, 64 overlap)
+  → Embed (BGE-M3 via CF Workers AI — FREE)
+  → Upsert to CF Vectorize (with tenant_id + bot_id metadata)
+  → Update document status in Postgres (Drizzle)
+
+Retrieval Pipeline
+
+User Query (interim transcript)
+  → Query Expansion (HyDE — hypothetical answer embedding)
+  → Hybrid Search (dense vector + BM25 sparse — CF Vectorize)
+  → Metadata Filter (tenant_id + bot_id enforced)
+  → Reranker (Cohere Rerank or Jina — top 5 of 20)
+  → Context formatted + injected into system prompt
+
+🔄
+
+Production Migration Path
+
+MVP uses CF Vectorize. At production scale (>5M vectors per tenant
+      or when advanced HNSW tuning is needed), migrate to self-hosted Qdrant
+      with INT8 scalar quantization enabled (50% storage reduction).
+      The RAGRetrievalService interface abstracts the vector store —
+      migration requires only a new adapter implementation.
+
+10
+
+Backend Integration Layer (MCP)
+
+Why MCP is Primary Protocol
+
+Model Context Protocol (by Anthropic, now adopted by Google and OpenAI as of 2026)
+  provides standardized tool definitions, transport-agnostic communication,
+  provider-independent tool calling, and full audit trails. Every major LLM
+  supports MCP tool calling natively.
+
+Built-in VaaS MCP Tools
+
+Tool Name
+
+Category
+
+Requires Confirmation
+
+Phase
+
+search_knowledge_base
+
+RAG
+
+No
+
+Phase 3
+
+get_current_time
+
+Utility
+
+No
+
+Phase 4
+
+get_weather
+
+Utility
+
+No
+
+Phase 4
+
+web_search
+
+Search
+
+No
+
+Phase 4
+
+check_calendar_availability
+
+Calendar
+
+No
+
+Phase 4
+
+book_appointment
+
+Calendar
+
+Yes
+
+Phase 4
+
+lookup_customer
+
+CRM
+
+No
+
+Phase 4
+
+create_support_ticket
+
+Ticketing
+
+No
+
+Phase 4
+
+send_email
+
+Email
+
+Yes
+
+Phase 4
+
+escalate_to_human
+
+Handoff
+
+No
+
+Phase 4
+
+11
+
+Bot Configuration & Behavior
+
+Full 
+
+BotConfig
+
+ schema defined in 
+
+packages/types/src/bot.ts
+
+.
+  Key subsystems: SystemPromptEngine (assembles prompt from persona + RAG context + skills + guardrails),
+  GuardrailEnforcer (pre-LLM input check, post-LLM output scan, tool-call authorization),
+  and the Skills system (lead capture, appointment booking, FAQ, troubleshooting, survey, custom).
+
+12
+
+Branding & Widget System
+
+Widget ships as a Lit Web Component and React wrapper. Deployment options: embedded script tag,
+  npm package, Web Component, iframe, or standalone link. Full 
+
+BrandingConfig
+
+  covers colors, typography, layout, logo, dark mode, and custom CSS escape hatch.
+  CSS custom properties generated from branding config at runtime.
+
+13
+
+BYOK & API Key Management
+
+Keys stored encrypted (AES-256-GCM) in Postgres with tenant-derived DEKs.
+  Edge cache in CF KV (1hr TTL, still encrypted). Master key in CF Secrets.
+  Background health monitor runs every 6 hours via CF Cron Trigger.
+  BYOK validation: live API probe before storing. Full audit log on every key operation.
+
+14
+
+Data Architecture & Storage
+
+Primary: Neon Postgres with Drizzle ORM (full schema in Section 26 and
+  
+
+packages/schema/src/index.ts
+
+). Vector: CF Vectorize (MVP) / Qdrant (production).
+  Cache: CF KV (edge) + Valkey/Redis (in-region, production). Analytics: CF Logpush →
+  ClickHouse (production). Storage: CF R2 (zero egress). Queue: CF Queues.
+
+15
+
+Security Architecture
+
+Edge: CF DDoS + WAF + Bot Management + TLS 1.3. Application: JWT (15min) + refresh rotation
+  + PKCE OAuth + tenant context validation on every request. Data: AES-256 at rest,
+  column-level encryption for PII. Operations: CF Access Zero Trust, CF Secrets,
+  quarterly pen testing, dependency scanning via CI.
+
+16
+
+Observability & Analytics
+
+Metrics: Prometheus → Grafana Cloud. Traces: OpenTelemetry → Grafana Tempo.
+  Logs: CF Logpush → ClickHouse (queryable SQL). Tenant analytics dashboard:
+  conversation volume, latency percentiles, RAG hit/miss, cost breakdown per provider,
+  unanswered questions (knowledge gap detection).
+
+17
+
+Billing & Plans
+
+Stripe for payments. Usage metering via CF Queues → ClickHouse aggregation.
+  Plan enforcement at CF Worker (rate limiting via Durable Objects) + CF AI Gateway
+  (token/request rate limits) + application feature flags in CF KV.
+  See Pakistan pricing proposal in 
+
+Appendix A
+
+.
+
+18
+
+Onboarding Flow
+
+Target: under 5 minutes from signup to first working bot.
+  Steps: Sign Up (Google OAuth) → Create Bot (template selection, auto-generates system prompt)
+  → Add Knowledge (optional drag-drop) → Live Preview (in dashboard) → Deploy (copy snippet).
+  Onboarding template system covers: customer support, sales assistant,
+  appointment booking, HR, IT helpdesk, education tutor, custom.
+
+19
+
+MVP / PoC — Phased Implementation Plan
+
+🏗️
+
+MVP Core Principle
+
+The MVP is 
+
+not a throwaway demo
+
+ — it is the production
+      foundation with reduced scope. Every API, DB schema, and abstraction is
+      production-quality. Single-tenant PoC uses 
+
+DEFAULT_TENANT_ID
+
+      everywhere so enabling multi-tenancy means flipping a flag, not a rewrite.
+
+Phase 1
+
+Voice & Text
+
+Sleek chat UI (Next.js)
+
+Text chat via Gemini Flash
+
+Voice via CF Voice Agent
+
+Gemini Live bidi streaming
+
+Live transcription display
+
+Waveform visualization
+
+Full infra provisioned
+
+All DB tables created
+
+Phase 2
+
+Bot Config
+
+System prompt editor
+
+Persona presets
+
+Voice selector + preview
+
+Language selector (Urdu)
+
+Guardrails toggles
+
+Temperature / length sliders
+
+Save/load profiles
+
+Phase 3
+
+RAG / Knowledge
+
+File upload (PDF, DOCX…)
+
+URL scraping
+
+Text paste input
+
+Document list + status
+
+CF Vectorize integration
+
+BGE-M3 embeddings (free)
+
+Source citations in UI
+
+Phase 4
+
+MCP / Integrations
+
+Tool toggle switches
+
+Webhook builder
+
+Weather / time tools
+
+Web search tool
+
+Demo email send (Resend)
+
+Tool call log in UI
+
+MCP server connect
+
+Phase 1 — UI Design Spec
+
+┌─────────────────────────────────────────────────────────────┐
+│  VAAS DEMO UI — PHASE 1                                      │
+│  Design: Tailwind CSS v4 + shadcn/ui + Framer Motion        │
+│  Color: Neutral dark (#0f172a) + Electric blue (#3b82f6)    │
+│  Font: Inter (body) + Cal Sans (headings)                   │
+│                                                              │
+│  ╔═══════════════════════════════════════════════════════╗   │
+│  ║  ◉ VaaS Demo      [Text] [Voice] [Auto]      ⚙  ⋯  ║   │
+│  ╠═══════════════════════════════════════════════════════╣   │
+│  ║                                                       ║   │
+│  ║   ┌───────────────────────────────────┐               ║   │
+│  ║   │ 🤖 Hello! How can I help you?     │  09:41        ║   │
+│  ║   └───────────────────────────────────┘               ║   │
+│  ║                                                       ║   │
+│  ║         ┌─────────────────────────────────────┐       ║   │
+│  ║  09:42  │ Tell me about your pricing plans 🎙️ │       ║   │
+│  ║         └─────────────────────────────────────┘       ║   │
+│  ║                                                       ║   │
+│  ║  ████▅▄▇█▅▄▂▁▂▄▅▇█▆  ◉ Bot speaking...              ║   │
+│  ║                                                       ║   │
+│  ║   ┌───────────────────────────────────┐               ║   │
+│  ║   │ 🤖 Our plans start from PKR...    │  09:42        ║   │
+│  ║   │   [source: pricing.pdf] ℹ         │               ║   │
+│  ║   └───────────────────────────────────┘               ║   │
+│  ║                                                       ║   │
+│  ╠═══════════════════════════════════════════════════════╣   │
+│  ║  ┌─────────────────────────────────┐   🎙️   ➤       ║   │
+│  ║  │ Type or click mic to speak...  │                  ║   │
+│  ║  └─────────────────────────────────┘                  ║   │
+│  ╚═══════════════════════════════════════════════════════╝   │
+└─────────────────────────────────────────────────────────────┘
+
+24
+
+CF-Only Testing Strategy
+
+🚫
+
+Absolute Rule: No Local Testing
+
+Cloudflare Durable Objects, WebRTC (CF Voice Agent), Vectorize,
+      and R2 do not function correctly in local 
+
+wrangler dev
+
+ mode.
+      All development testing occurs on CF's preview platform.
+      Use 
+
+wrangler tail
+
+ for live log streaming from deployed workers.
+
+Scenario
+
+Method
+
+URL Pattern
+
+Feature development
+
+Push to feature branch → auto CF preview deploy
+
+feature-name.vaas-web.pages.dev
+
+PR review
+
+CF Pages preview + PR comment with URL
+
+Auto-posted by GitHub Actions
+
+Integration test
+
+Playwright against CF preview URL
+
+Run in GitHub Actions
+
+Worker log debug
+
+wrangler tail vaas-worker-preview
+
+Live stream, remote
+
+Unit test
+
+Vitest (pure logic only, no CF bindings)
+
+Runs in GitHub Actions
+
+Production deploy
+
+Merge to main → manual approval → deploy
+
+api.vaas.io
+
+25
+
+GitHub Repository & CI/CD
+
+Repository Structure
+
+vaas/                                  
+
+# Turborepo monorepo
+
+├── .github/
+│   └── workflows/
+│       ├── deploy-production.yml      
+
+# main → CF production
+
+│       ├── deploy-preview.yml         
+
+# PR → CF preview + Pages
+
+│       ├── type-check.yml             
+
+# PR gate: tsc --noEmit
+
+│       └── test.yml                   
+
+# PR gate: vitest
+
+│
+├── apps/
+│   ├── web/                           
+
+# Next.js 15 (CF Pages)
+
+│   └── worker/                        
+
+# CF Workers + VaaSAgent DO
+
+│
+├── packages/
+│   ├── types/                         
+
+# Shared TypeScript interfaces
+
+│   ├── schema/                        
+
+# Drizzle schema (shared)
+
+│   └── utils/                         
+
+# Shared utilities + logger
+
+│
+├── turbo.json
+├── pnpm-workspace.yaml
+└── tsconfig.base.json
+
+Branch Strategy: GitHub Flow
+
+main              → production (protected: 1 reviewer + CI pass)
+feature/*         → auto CF preview deployment on push
+fix/*             → auto CF preview deployment on push
+
+Branch protection rules for main:
+  ✅ Require 1 PR reviewer
+  ✅ Require status checks: type-check, test, preview-deployed
+  ✅ No direct pushes to main
+
+GitHub ↔ Google Ecosystem Integration
+
+Event
+
+Google Integration
+
+Method
+
+PR opened/merged
+
+Google Chat Space notification
+
+GitHub webhook → Chat incoming webhook
+
+New GitHub Issue
+
+Row added to Google Sheets tracker
+
+GitHub Actions → Sheets API
+
+Issue closed
+
+Sheets row status updated
+
+GitHub Actions → Sheets API
+
+CF deploy success/fail
+
+Google Chat notification
+
+Wrangler action → Chat webhook
+
+Weekly issue summary
+
+Google Sheets digest email
+
+Scheduled GitHub Action → Sheets
+
+📋
+
+Issue Tracking Recommendation
+
+Use 
+
+GitHub Issues as primary
+
+ (code-linked, PR references, labels, milestones).
+      Mirror to 
+
+Google Sheets
+
+ for stakeholder visibility via a GitHub Action
+      that calls the Sheets API. This gives engineers the best tool (GitHub)
+      and stakeholders familiar Google Workspace access simultaneously.
+      A sample sync Action script is provided in 
+
+.github/workflows/sync-issues-sheets.yml
+
+.
+
+26
+
+Database Schema (Drizzle ORM)
+
+// packages/schema/src/index.ts — Full production schema, day 1
+
+import
+
+ {
+  pgTable, uuid, varchar, text, boolean, integer,
+  bigint, decimal, jsonb, timestamp, index, primaryKey, pgEnum
+} 
+
+from
+
+ 
+
+'drizzle-orm/pg-core'
+
+;
+
+// ── Enums ────────────────────────────────────────────────────────
+
+export const
+
+ planTierEnum = 
+
+pgEnum
+
+(
+
+'plan_tier'
+
+,
+  [
+
+'STARTER'
+
+, 
+
+'GROWTH'
+
+, 
+
+'BUSINESS'
+
+, 
+
+'ENTERPRISE'
+
+]);
+
+export const
+
+ botStatusEnum = 
+
+pgEnum
+
+(
+
+'bot_status'
+
+,
+  [
+
+'DRAFT'
+
+, 
+
+'ACTIVE'
+
+, 
+
+'PAUSED'
+
+, 
+
+'DELETED'
+
+]);
+
+export const
+
+ documentStatusEnum = 
+
+pgEnum
+
+(
+
+'document_status'
+
+,
+  [
+
+'PENDING'
+
+, 
+
+'PROCESSING'
+
+, 
+
+'READY'
+
+, 
+
+'ERROR'
+
+]);
+
+export const
+
+ pipelineModeEnum = 
+
+pgEnum
+
+(
+
+'pipeline_mode'
+
+, [
+  
+
+'BIDI_GEMINI_LIVE'
+
+, 
+
+'BIDI_OPENAI_REALTIME'
+
+, 
+
+'THREE_STAGE'
+
+, 
+
+'CUSTOM'
+
+]);
+
+// ── Tenants ──────────────────────────────────────────────────────
+
+export const
+
+ tenants = 
+
+pgTable
+
+(
+
+'tenants'
+
+, {
+  id:        
+
+uuid
+
+(
+
+'id'
+
+).
+
+primaryKey
+
+().
+
+defaultRandom
+
+(),
+  name:      
+
+varchar
+
+(
+
+'name'
+
+, { length: 
+
+255
+
+ }).
+
+notNull
+
+(),
+  slug:      
+
+varchar
+
+(
+
+'slug'
+
+, { length: 
+
+63
+
+ }).
+
+unique
+
+().
+
+notNull
+
+(),
+  planTier:  
+
+planTierEnum
+
+(
+
+'plan_tier'
+
+).
+
+notNull
+
+().
+
+default
+
+(
+
+'STARTER'
+
+),
+  status:    
+
+varchar
+
+(
+
+'status'
+
+, { length: 
+
+20
+
+ }).
+
+notNull
+
+().
+
+default
+
+(
+
+'ACTIVE'
+
+),
+  settings:  
+
+jsonb
+
+(
+
+'settings'
+
+).
+
+notNull
+
+().
+
+default
+
+({}),
+  createdAt: 
+
+timestamp
+
+(
+
+'created_at'
+
+).
+
+notNull
+
+().
+
+defaultNow
+
+(),
+  updatedAt: 
+
+timestamp
+
+(
+
+'updated_at'
+
+).
+
+notNull
+
+().
+
+defaultNow
+
+(),
+});
+
+// ── Bots ─────────────────────────────────────────────────────────
+
+export const
+
+ bots = 
+
+pgTable
+
+(
+
+'bots'
+
+, {
+  id:           
+
+uuid
+
+(
+
+'id'
+
+).
+
+primaryKey
+
+().
+
+defaultRandom
+
+(),
+  tenantId:     
+
+uuid
+
+(
+
+'tenant_id'
+
+).
+
+notNull
+
+().
+
+references
+
+(() => tenants.id),
+  name:         
+
+varchar
+
+(
+
+'name'
+
+, { length: 
+
+255
+
+ }).
+
+notNull
+
+(),
+  pipelineMode: 
+
+pipelineModeEnum
+
+(
+
+'pipeline_mode'
+
+).
+
+notNull
+
+().
+
+default
+
+(
+
+'BIDI_GEMINI_LIVE'
+
+),
+  config:       
+
+jsonb
+
+(
+
+'config'
+
+).
+
+notNull
+
+().
+
+default
+
+({}),
+  branding:     
+
+jsonb
+
+(
+
+'branding'
+
+).
+
+notNull
+
+().
+
+default
+
+({}),
+  systemPrompt: 
+
+text
+
+(
+
+'system_prompt'
+
+).
+
+notNull
+
+().
+
+default
+
+(
+
+''
+
+),
+  status:       
+
+botStatusEnum
+
+(
+
+'status'
+
+).
+
+notNull
+
+().
+
+default
+
+(
+
+'DRAFT'
+
+),
+  version:      
+
+integer
+
+(
+
+'version'
+
+).
+
+notNull
+
+().
+
+default
+
+(
+
+1
+
+),
+  createdAt:    
+
+timestamp
+
+(
+
+'created_at'
+
+).
+
+notNull
+
+().
+
+defaultNow
+
+(),
+  updatedAt:    
+
+timestamp
+
+(
+
+'updated_at'
+
+).
+
+notNull
+
+().
+
+defaultNow
+
+(),
+}, (t) => ({ tenantIdx: 
+
+index
+
+(
+
+'bots_tenant_idx'
+
+).
+
+on
+
+(t.tenantId) }));
+
+// ── Conversations, Messages, Documents, Usage Events, MCP Servers,
+
+// ── Tenant API Keys, Audit Log — full schema in packages/schema/src/index.ts
+
+// ── (see Section 26 of Google Doc for complete definitions)
+
+export type
+
+ 
+
+Tenant
+
+      = 
+
+typeof
+
+ tenants.
+
+$inferSelect
+
+;
+
+export type
+
+ 
+
+Bot
+
+         = 
+
+typeof
+
+ bots.
+
+$inferSelect
+
+;
+
+export type
+
+ 
+
+NewBot
+
+      = 
+
+typeof
+
+ bots.
+
+$inferInsert
+
+;
+
+27
+
+Implementation Roadmap
+
+Weeks
+
+Phase
+
+Key Deliverables
+
+1–2
+
+Infrastructure Setup
+
+Monorepo, CF provisioning, Neon DB, CI/CD workflows, GitHub + Google Chat integration
+
+3–4
+
+Core Foundation
+
+VaaSAgent shell, Drizzle schema migration, DEFAULT_TENANT seed, CF Pages scaffold
+
+5–6
+
+MVP Phase 1 — Voice/Text
+
+Gemini Live module, CF Voice Agent WebRTC, chat UI, waveform, transcription display
+
+7–8
+
+MVP Phase 2 — Bot Config
+
+Config panel UI, system prompt engine, persona system, voice selector + preview
+
+9–11
+
+MVP Phase 3 — RAG
+
+Document ingestion pipeline, CF Vectorize integration, hybrid search, citations UI
+
+12–14
+
+MVP Phase 4 — MCP
+
+MCP client, built-in tools, webhook builder, tool call log in UI
+
+15–16
+
+Polish & Demo Ready
+
+Branding config, widget deployment, performance tuning, demo prep
+
+17–20
+
+Multi-tenancy enablement
+
+Auth (Clerk), tenant onboarding, BYOK, plan enforcement, billing (Stripe)
+
+21–24
+
+Scale & Launch
+
+Load testing, security audit, additional providers, public docs, launch
+
+28
+
+Risk Register
+
+Risk
+
+P
+
+I
+
+Mitigation
+
+CF Voice Agent API changes breaking VaaSAgent
+
+Med
+
+High
+
+Pin 
+
+@cloudflare/agents
+
+ version; monitor CF changelog
+
+Gemini Live rate limits at scale
+
+Med
+
+High
+
+BYOK + multi-key load balancing + fallback to OpenAI RT
+
+CF Vectorize capacity limits for large tenants
+
+Med
+
+Med
+
+Migration path to Qdrant documented; threshold monitoring
+
+SBP data residency for PK banking sector
+
+High
+
+High
+
+Azure Pakistan DC as origin for regulated tenants
+
+Deepgram Urdu quality insufficient
+
+Med
+
+Med
+
+Fall back to Google STT Chirp Universal for Urdu
+
+No local testing slows feature iteration
+
+Med
+
+Med
+
+Optimize CF preview deploy time (<60s target); wrangler tail for debugging
+
+Provider price increases (ElevenLabs, OpenAI)
+
+Med
+
+Med
+
+Multiple provider modules; BYOK; Google Chirp HD as Urdu default
+
+A
+
+Appendix A: Pakistan Market Cost Analysis
+
+A.1 Market Baseline
+
+Parameter
+
+Value
+
+Currency
+
+PKR · 1 USD ≈ 278 PKR (Jun 2026)
+
+Primary Language
+
+Urdu (with English code-switching)
+
+CF Nearest PoP
+
+Karachi (primary), Mumbai (fallback)
+
+Avg Call Duration
+
+4–6 minutes (customer support benchmark)
+
+VAT/Tax
+
+18% Sales Tax on IT services
+
+Target Sectors
+
+Banking, telecom, retail, healthcare, govt, education
+
+Pricing Pivot
+
+Per minute + Per 100 minutes + Monthly plan bundles
+
+A.2 Bidi Model Cost Analysis
+
+MODEL 1: Gemini 2.0 Flash Live
+
+Bidi · Recommended Default · Best Urdu
+
+$0.0132
+
+/min
+
+Audio Input (60s × 32 tok/s × $0.70/1M)
+
+$0.001344
+
+Audio Output (30s × 32 tok/s × $12.00/1M)
+
+$0.011520
+
+Text tokens (system prompt + context)
+
+$0.000300
+
+CF Infrastructure (amortized)
+
+$0.000300
+
+Total per minute
+
+$0.0132
+
+Per 100 minutes (USD)
+
+$1.32
+
+Per 100 minutes (PKR)
+
+PKR 367
+
+        Latency: 
+
+200–350ms
+
+ via Karachi PoP  · 
+        Urdu quality: 
+
+✅ Excellent
+
+  · 
+        With BYOK: ~$0.0129/min
+      
+
+MODEL 2: OpenAI GPT-4o Realtime API
+
+Bidi · Premium English · High Cost
+
+$0.3413
+
+/min
+
+Audio Input (1,680 tok × $100/1M)
+
+$0.168000
+
+Audio Output (840 tok × $200/1M)
+
+$0.168000
+
+Text tokens + CF Infrastructure
+
+$0.005300
+
+Total per minute
+
+$0.3413
+
+Per 100 minutes (USD)
+
+$34.13
+
+Per 100 minutes (PKR)
+
+PKR 9,488
+
+⚠️
+
+25× more expensive than Gemini Flash Live.
+
+          Only justified for English-primary premium use cases where GPT-4o voice quality is a hard requirement.
+          Latency: 300–500ms via CF → OpenAI.
+
+MODEL 3: Gemini 2.0 Pro Live
+
+Bidi · Complex Reasoning · Premium Quality
+
+$0.0411
+
+/min
+
+Audio Input (1,920 tok × $3.50/1M)
+
+$0.006720
+
+Audio Output (960 tok × $35.00/1M)
+
+$0.033600
+
+Text tokens + CF Infrastructure
+
+$0.000800
+
+Total per minute
+
+$0.0411
+
+Per 100 minutes (USD)
+
+$4.11
+
+Per 100 minutes (PKR)
+
+PKR 1,143
+
+        Best for: complex reasoning, 1M context window, multimodal input.
+        Latency: 350–600ms.
+      
+
+A.3 Three-Stage Pipeline Cost Analysis
+
+PIPELINE 1: Deepgram Nova-3 + Gemini Flash + Google Chirp HD
+
+Best for Urdu · Recommended for Pakistan
+
+$0.0133
+
+/min
+
+Deepgram Nova-3 STT ($0.0059/min streaming)
+
+$0.005900 · 44.6%
+
+Gemini Flash LLM (2,400 in + 900 out tokens)
+
+$0.000450 · 3.4%
+
+Google Chirp HD TTS (450 chars × $0.000016)
+
+$0.007200 · 54.4%
+
+CF + RAG Infrastructure
+
+$0.000500
+
+Total per minute
+
+$0.01325
+
+Per 100 minutes (USD)
+
+$1.325
+
+Per 100 minutes (PKR)
+
+PKR 368
+
+        Latency: 
+
+450–700ms
+
+ perceived  · 
+        Urdu TTS: 
+
+✅ Best available
+
+ (Chirp HD)  · 
+        TTS dominates cost: optimize by reducing response verbosity.
+      
+
+PIPELINE 2: Google STT Chirp + Claude 3.5 Haiku + Azure Neural TTS ur-PK
+
+Best Urdu STT Quality · Enterprise English+Urdu Mixed
+
+$0.0172
+
+/min
+
+Google STT Chirp Universal ($0.004/min)
+
+$0.004000 · 23.2%
+
+Claude 3.5 Haiku (2,400 in + 900 out)
+
+$0.005520 · 32.1%
+
+Azure Neural TTS ur-PK-AsadNeural
+
+$0.007200 · 41.8%
+
+CF + RAG Infrastructure
+
+$0.000500
+
+Total per minute
+
+$0.01722
+
+Per 100 minutes (USD)
+
+$1.722
+
+Per 100 minutes (PKR)
+
+PKR 479
+
+        Latency: 
+
+500–800ms
+
+  · 
+        Note: Claude not on CF AI Gateway natively — use Vertex AI Claude access.
+      
+
+PIPELINE 3: CF Workers AI Whisper + Gemini Flash (BYOK) + OpenAI TTS-1
+
+Lowest Platform Cost · BYOK Optimized
+
+$0.0081
+
+/min*
+
+CF Workers AI Whisper (~free in quota)
+
+$0.000500 · 6.1%
+
+Gemini Flash (BYOK — tenant's own billing)
+
+$0.000000 · 0%
+
+OpenAI TTS-1 (450 chars × $0.000015)
+
+$0.006750 · 83%
+
+CF Infrastructure
+
+$0.000890 · 11%
+
+Platform total per minute*
+
+$0.00814
+
+Per 100 minutes platform (USD)*
+
+$0.814
+
+Per 100 minutes platform (PKR)*
+
+PKR 226
+
+⚠️
+
+*Platform cost only. Tenant pays Gemini Flash separately via BYOK.
+          Whisper on Workers AI is batch (no streaming) — adds ~500ms latency.
+          Not recommended for voice-primary; better for async transcription use cases.
+
+A.4 Comprehensive Comparison Table
+
+Pipeline
+
+Per Min (USD)
+
+Per 100 Min (USD)
+
+Per 100 Min (PKR)
+
+Latency
+
+Urdu
+
+Gemini 2.0 Flash Live ⭐
+
+$0.0132
+
+$1.32
+
+PKR 367
+
+200–350ms ✅
+
+✅ Best
+
+Gemini 2.0 Pro Live
+
+$0.0411
+
+$4.11
+
+PKR 1,143
+
+350–600ms
+
+✅ Best
+
+GPT-4o Realtime
+
+$0.3413
+
+$34.13
+
+PKR 9,488
+
+300–500ms
+
+✅ Good
+
+Deepgram+GemFlash+ChirpHD ⭐
+
+$0.0133
+
+$1.33
+
+PKR 368
+
+450–700ms ✅
+
+✅ Best
+
+GoogleSTT+Haiku+AzureTTS
+
+$0.0172
+
+$1.72
+
+PKR 479
+
+500–800ms
+
+✅ Best
+
+CF Whisper+GemFlash+OAI TTS*
+
+$0.0081*
+
+$0.81*
+
+PKR 226*
+
+800–1200ms ❌
+
+✅ Good
+
+Traditional IVR (Avaya)
+
+~$0.100
+
+~$10.00
+
+PKR 2,780
+
+N/A (DTMF)
+
+❌ No
+
+Human Agent (PKR 800/hr)
+
+~$0.048
+
+~$4.80
+
+PKR 1,333
+
+Immediate
+
+✅ Native
+
+💡
+
+Key Insight: Sweet Spot for Pakistan Market
+
+Gemini 2.0 Flash Live is the recommended default — cheapest bidi model,
+      best Urdu support, lowest latency via Karachi/Mumbai CF PoPs, and
+      single-provider billing simplicity. VaaS margin opportunity:
+      at $0.013/min cost → charge PKR 11–22/minute retail = 3–6× margin.
+      This undercuts traditional IVR (PKR 28/min) by 35–60%.
+
+A.5 Pakistan Market Pricing Proposal
+
+Plan
+
+PKR/month
+
+Included Minutes
+
+Urdu
+
+BYOK
+
+Target Segment
+
+Starter
+
+PKR 0
+
+60 min
+
+❌
+
+❌
+
+Startups, pilots
+
+Growth
+
+PKR 15,000 (~$54)
+
+5,000 min
+
+✅
+
+✅
+
+SMBs, retail
+
+Business
+
+PKR 60,000 (~$216)
+
+20,000 min
+
+✅
+
+✅
+
+Banks, telecom
+
+Enterprise
+
+Custom
+
+Unlimited
+
+✅
+
+✅
+
+Regulated entities
+
+🏛️
+
+SBP Regulatory Note — Banking Sector
+
+State Bank of Pakistan regulations for banking and fintech require data
+      residency within Pakistan. For regulated tenants, VaaS must route through
+      Azure Pakistan (Islamabad DC) as origin. This is a hard requirement before
+      onboarding any SBP-regulated institution. Budget for Azure Pakistan
+      instance in enterprise pricing.
+
+B
+
+Appendix B: Google Antigravity IDE 2.0 — Harness Prompt
+
+    Copy this entire block as the system/project prompt when opening VaaS in Antigravity IDE 2.0.
+    Update the "Current Implementation State" section daily.
+  
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ANTIGRAVITY HARNESS PROMPT — VaaS Implementation
+Version: 1.0 | Date: 07-Jun-2026
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+## PROJECT IDENTITY
+
+You are implementing VaaS (Voice as a Service) — a production-grade,
+multi-tenant SaaS platform for voice and text AI bots.
+
+Repository:        github.com/[org]/vaas
+Architecture Spec: [Google Doc URL — pin in Google Chat #vaas-architecture]
+Current Phase:     MVP Phase 1 — Voice/Text Communication
+Stack:             TypeScript monorepo (Turborepo + pnpm) on Cloudflare
+
+## ABSOLUTE RULES — NEVER VIOLATE
+
+1.
+
+ CLOUDFLARE ONLY: All code targets CF Workers/Pages/DO runtime.
+   No Node.js-only APIs. No fs, path, net, child_process.
+   Verify CF Workers compatibility before using any npm package.
+   Reference: developers.cloudflare.com/workers/runtime-apis/
+
+2.
+
+ DRIZZLE NOT PRISMA: ORM is Drizzle with @neondatabase/serverless
+   HTTP driver. Prisma is incompatible with CF Workers — never suggest it.
+   Schema: packages/schema/src/index.ts
+
+3.
+
+ CF VOICE AGENT FIRST: WebRTC and session management use
+   @cloudflare/agents SDK. VaaSAgent extends AiAgent from this SDK.
+   Never build custom WebRTC negotiation from scratch.
+   Reference: developers.cloudflare.com/agents/communication-channels/voice/
+
+4.
+
+ NO LOCAL TESTING: All testing on CF platform.
+   Use wrangler deploy --env preview for dev iteration.
+   Use wrangler tail for live log streaming.
+   Never suggest wrangler dev (local mode) — CF features don't work locally.
+
+5.
+
+ MODULAR PROVIDERS: Every AI provider = isolated module in
+   apps/worker/src/providers/{bidi,stt,llm,tts}/{provider-name}/
+   No shared logic between providers. Adding = new dir only.
+
+6.
+
+ TENANT-AWARE FROM DAY 1: Every DB query, every service call,
+   every log line includes tenant_id.
+   MVP constant: DEFAULT_TENANT_ID = 'poc-tenant-001' (in env var)
+   The parameter is ALWAYS present, never hardcoded inline.
+
+7.
+
+ PRODUCTION SCHEMA: All tables from packages/schema/src/index.ts
+   created in migration 0001. No temporary schemas.
+
+8.
+
+ TYPE SAFETY: TypeScript strict mode throughout. No `any` types.
+   All API contracts in packages/types/src/
+   Shared types imported from types package — never redefined locally.
+
+9.
+
+ STREAMING FIRST: All LLM and TTS use streaming.
+   Never buffer complete LLM response before sending to client.
+   Use ReadableStream / AsyncIterable / streaming callbacks.
+
+10.
+
+ SECURITY BY DEFAULT: API keys via CF Secrets only.
+    Never in source code or wrangler.toml [vars].
+    Tenant context validated on every request.
+    Input sanitized before any LLM call (guardrail check).
+
+## ARCHITECTURE DECISIONS (IMMUTABLE FOR MVP)
+
+Provider Defaults:
+  Voice/Bidi:  Gemini 2.0 Flash Live (gemini-2.0-flash-live-001)
+  STT:         Deepgram Nova-3 (streaming)
+  LLM:         Gemini 2.0 Flash (text-only path)
+  TTS:         Google Chirp HD (best Urdu quality)
+  Embeddings:  BGE-M3 via CF Workers AI (free tier)
+  VectorStore: CF Vectorize (MVP) → Qdrant (production at scale)
+
+Infrastructure:
+  Agent/Session: CF Durable Objects (VaaSAgent extends AiAgent)
+  API Runtime:   CF Workers (TypeScript)
+  Frontend:      CF Pages (Next.js 15 App Router)
+  Database:      Neon Postgres (HTTP driver, no TCP pool)
+  Cache:         CF KV (edge config cache)
+  Storage:       CF R2 (documents, media)
+  Queue:         CF Queues (analytics, doc processing)
+  AI Proxy:      CF AI Gateway (all outbound AI calls)
+
+## CURRENT IMPLEMENTATION STATE
+
+[UPDATE THIS SECTION DAILY — most important context for Antigravity]
+
+Completed:
+  ☐ Monorepo structure (Turborepo + pnpm)
+  ☐ Drizzle schema v1 (all production tables)
+  ☐ wrangler.toml (preview + production environments)
+  ☐ GitHub Actions (deploy-preview, deploy-production, type-check, test)
+  ☐ GitHub → Google Chat webhook notifications
+  ☐ VaaSAgent shell (extends AiAgent)
+  ☐ Gemini Live provider module
+  ☐ Chat UI (Next.js + shadcn/ui)
+  ☐ Voice input + waveform visualization
+
+In Progress:
+  → [Current task — be specific, e.g., "Implementing RAG search in RAGRetrievalService"]
+
+Blocked:
+  → [Blockers or N/A]
+
+## CODE QUALITY STANDARDS
+
+Exports:       Every exported function has JSDoc @param + @returns
+Errors:        Every CF Worker handler has try/catch
+Error shape:   { error: string, code: string, requestId: string }
+Success shape: { data: T, requestId: string }
+Logging:       Structured JSON, always include tenantId, botId, sessionId
+               Use logger from packages/utils — never console.log
+Async:         ctx.waitUntil() for fire-and-forget analytics
+
+## WHEN GENERATING CODE — ALWAYS / NEVER
+
+ALWAYS:
+  ✅ Import shared interfaces from packages/types
+  ✅ Use Drizzle query builder (not raw SQL)
+  ✅ Include tenant_id in every DB operation
+  ✅ Handle CF 30s CPU time limit in long operations
+  ✅ Type env bindings as Env (see apps/worker/src/types/env.ts)
+  ✅ Return Response objects from Worker fetch handlers
+  ✅ ctx.waitUntil() for non-blocking analytics/logging
+
+NEVER:
+  ❌ Node.js built-ins (use Web Crypto API, not node:crypto)
+  ❌ setTimeout for async delays
+  ❌ Secrets in source code or wrangler.toml vars
+  ❌ Prisma or any Prisma-adjacent library
+  ❌ Raw CSS — Tailwind classes only
+  ❌ Skip error handling in async functions
+  ❌ Use `any` TypeScript type
+  ❌ Hardcode tenant_id, bot_id, or API keys inline
+
+C
+
+Appendix C: Antigravity IDE 2.0 — Skills YAML
+
+    Save as 
+
+.antigravity/skills.yaml
+
+ in project root.
+    Antigravity IDE 2.0 auto-loads this file when the project is opened.
+  
+
+# .antigravity/skills.yaml
+# VaaS Project Skills for Antigravity IDE 2.0
+# Auto-loaded on project open
+
+skills:
+
+  - id: vaas-cf-worker-handler
+    name: 
+
+"CF Worker Route Handler"
+
+    description: >
+      Creates a Cloudflare Worker route handler following VaaS conventions:
+      structured error handling, tenant context extraction, typed Response.
+    triggers: [
+
+"create worker"
+
+, 
+
+"new api endpoint"
+
+, 
+
+"add route"
+
+]
+    rules:
+      - 
+
+"Always extract requestId = crypto.randomUUID() at handler start"
+
+      - 
+
+"Always wrap in try/catch returning structured error Response"
+
+      - 
+
+"Always call extractTenantContext(request, env) early"
+
+      - 
+
+"Return Response.json({ data, requestId }) for success"
+
+      - 
+
+"Return Response.json({ error, code, requestId }, {status}) for errors"
+
+      - 
+
+"Log using logger from packages/utils — not console.log"
+
+  - id: vaas-provider-module
+    name: 
+
+"Provider Module"
+
+    description: >
+      Creates a new AI provider module (bidi, STT, LLM, or TTS) following
+      VaaS plug-n-play interface. Zero shared logic with other modules.
+    triggers: [
+
+"new provider"
+
+, 
+
+"add provider"
+
+, 
+
+"create provider module"
+
+]
+    checklist:
+      - 
+
+"Implement ConversationPipeline or STTModule/LLMModule/TTSModule interface"
+
+      - 
+
+"Include error-map.ts for provider-specific error translation"
+
+      - 
+
+"Export PROVIDER_VOICES constant if TTS/bidi module"
+
+      - 
+
+"Implement healthCheck() → HealthStatus"
+
+      - 
+
+"Handle streaming for audio and text (never buffer full response)"
+
+      - 
+
+"No imports from other provider modules"
+
+      - 
+
+"Register in apps/worker/src/providers/registry.ts"
+
+      - 
+
+"Add README.md describing provider-specific config options"
+
+  - id: vaas-drizzle-query
+    name: 
+
+"Drizzle DB Query"
+
+    description: >
+      Generates type-safe Drizzle query with tenant isolation, using
+      Neon HTTP driver compatible with CF Workers.
+    triggers: [
+
+"query database"
+
+, 
+
+"db query"
+
+, 
+
+"database operation"
+
+]
+    rules:
+      - 
+
+"Import table definitions from packages/schema/src"
+
+      - 
+
+"Always include .where(eq(table.tenantId, tenantCtx.tenantId))"
+
+      - 
+
+"Use neon() HTTP driver — never pg TCP pool (CF Workers incompatible)"
+
+      - 
+
+"Wrap in try/catch, re-throw as typed DatabaseError"
+
+      - 
+
+"Never raw SQL for tenant isolation — use Drizzle where clauses"
+
+    template: |
+      
+
+import
+
+ { db } 
+
+from
+
+ 
+
+'../db/client'
+
+;
+      
+
+import
+
+ { [table] } 
+
+from
+
+ 
+
+'packages/schema/src'
+
+;
+      
+
+import
+
+ { eq, and } 
+
+from
+
+ 
+
+'drizzle-orm'
+
+;
+
+      
+
+const
+
+ result = 
+
+await
+
+ db
+        .
+
+select
+
+()
+        .
+
+from
+
+([table])
+        .
+
+where
+
+(
+
+and
+
+(
+          
+
+eq
+
+([table].tenantId, tenantCtx.tenantId),
+          
+
+// additional conditions
+
+        ));
+
+  - id: vaas-react-component
+    name: 
+
+"VaaS React Component"
+
+    description: >
+      Creates a React component: Tailwind CSS, shadcn/ui, Framer Motion,
+      strict TypeScript props. No inline styles except CSS variables.
+    triggers: [
+
+"new component"
+
+, 
+
+"create component"
+
+, 
+
+"add ui"
+
+]
+    rules:
+      - 
+
+"Tailwind classes only — no inline styles except CSS custom properties"
+
+      - 
+
+"Base primitives from shadcn/ui (Button, Card, Dialog, etc.)"
+
+      - 
+
+"Framer Motion (motion.div) for any animation"
+
+      - 
+
+"Explicit TypeScript props interface — no implicit any"
+
+      - 
+
+"Zustand store for cross-component state — avoid prop drilling >2 levels"
+
+      - 
+
+"Loading: Skeleton from shadcn/ui"
+
+      - 
+
+"Errors: Alert from shadcn/ui with destructive variant"
+
+  - id: vaas-rag-operation
+    name: 
+
+"RAG Pipeline Operation"
+
+    description: >
+      Implements RAG using CF Vectorize + BGE-M3 embeddings via Workers AI.
+      Hybrid search with tenant+bot metadata filtering.
+    triggers: [
+
+"rag search"
+
+, 
+
+"vector search"
+
+, 
+
+"knowledge base query"
+
+]
+    rules:
+      - 
+
+"Use env.AI.run('@cf/baai/bge-m3') for embeddings (free)"
+
+      - 
+
+"Use env.KNOWLEDGE_VECTORIZE binding for vector operations"
+
+      - 
+
+"Always filter by tenantId AND botId in Vectorize metadata filter"
+
+      - 
+
+"Return top-K with similarity threshold (default: K=5, threshold=0.65)"
+
+      - 
+
+"Emit rag_hit/rag_miss analytics event via ctx.waitUntil"
+
+      - 
+
+"Log retrieval latency and scores for analytics"
+
+  - id: vaas-mcp-tool
+    name: 
+
+"MCP Tool Definition"
+
+    description: >
+      Creates a new built-in MCP tool: JSON Schema input, guardrail check,
+      audit log, timeout handling, LLM-friendly error responses.
+    triggers: [
+
+"new tool"
+
+, 
+
+"add mcp tool"
+
+, 
+
+"create integration"
+
+]
+    checklist:
+      - 
+
+"JSON Schema inputSchema (compatible with LLM function calling)"
+
+      - 
+
+"Input validated against schema before execution"
+
+      - 
+
+"guardrails.checkToolCall() called before execution"
+
+      - 
+
+"Audit log entry via auditLog.record() after execution"
+
+      - 
+
+"Promise.race([execution, timeout(10_000)]) for timeout"
+
+      - 
+
+"Error response: descriptive string, not stack trace (LLM reads this)"
+
+      - 
+
+"Register in apps/worker/src/mcp/builtin-tools.ts"
+
+  - id: vaas-analytics-event
+    name: 
+
+"Analytics Event Emission"
+
+    description: >
+      Emits structured analytics event to CF Queues. Always non-blocking
+      via ctx.waitUntil. Never awaited in hot path.
+    triggers: [
+
+"emit event"
+
+, 
+
+"analytics event"
+
+, 
+
+"track usage"
+
+]
+    template: |
+      
+
+// Non-blocking — never await this in the hot path
+
+      ctx.
+
+waitUntil
+
+(
+        env.ANALYTICS_QUEUE.
+
+send
+
+({
+          type: 
+
+'[EventType]'
+
+,
+          tenantId: tenantCtx.tenantId,
+          botId: tenantCtx.botId,
+          sessionId: tenantCtx.sessionId,
+          timestamp: 
+
+Date
+
+.
+
+now
+
+(),
+          metadata: {
+            
+
+// event-specific fields
+
+          }
+        } 
+
+satisfies
+
+ 
+
+SessionEvent
+
+)
+      );
+
+  - id: vaas-error-types
+    name: 
+
+"VaaS Error Types"
+
+    description: >
+      Standard VaaS error hierarchy with typed errors, HTTP status codes,
+      and structured logging.
+    triggers: [
+
+"error handling"
+
+, 
+
+"typed error"
+
+, 
+
+"error class"
+
+]
+    template: |
+      
+
+class
+
+ 
+
+VaaSError
+
+ 
+
+extends
+
+ 
+
+Error
+
+ {
+        
+
+constructor
+
+(
+          message: 
+
+string
+
+,
+          
+
+public readonly
+
+ code: 
+
+string
+
+,
+          
+
+public readonly
+
+ statusCode: 
+
+number
+
+ = 
+
+500
+
+,
+          
+
+public readonly
+
+ details?: 
+
+unknown
+
+        ) { 
+
+super
+
+(message); 
+
+this
+
+.name = 
+
+'VaaSError'
+
+; }
+      }
+      
+
+class
+
+ 
+
+TenantNotFoundError
+
+   
+
+extends
+
+ 
+
+VaaSError
+
+ { ... 
+
+// 404
+
+ }
+      
+
+class
+
+ 
+
+ProviderError
+
+         
+
+extends
+
+ 
+
+VaaSError
+
+ { ... 
+
+// 502
+
+ }
+      
+
+class
+
+ 
+
+RateLimitError
+
+        
+
+extends
+
+ 
+
+VaaSError
+
+ { ... 
+
+// 429
+
+ }
+      
+
+class
+
+ 
+
+InvalidAPIKeyError
+
+    
+
+extends
+
+ 
+
+VaaSError
+
+ { ... 
+
+// 401
+
+ }
+      
+
+class
+
+ 
+
+GuardrailViolationError
+
+ 
+
+extends
+
+ 
+
+VaaSError
+
+ { ... 
+
+// 422
+
+ }
+      
+
+class
+
+ 
+
+ToolTimeoutError
+
+       
+
+extends
+
+ 
+
+VaaSError
+
+ { ... 
+
+// 504
+
+ }
+      
+
+class
+
+ 
+
+DatabaseError
+
+          
+
+extends
+
+ 
+
+VaaSError
+
+ { ... 
+
+// 500
+
+ }
+
+  - id: vaas-deployment-check
+    name: 
+
+"Pre-Deployment Checklist"
+
+    description: >
+      Runs through pre-deployment verification before creating a PR or
+      suggesting a merge to main.
+    triggers: [
+
+"ready to deploy"
+
+, 
+
+"create pr"
+
+, 
+
+"pre-deploy"
+
+]
+    checklist:
+      - 
+
+"pnpm turbo type-check passes (zero TypeScript errors)"
+
+      - 
+
+"No hardcoded API keys, tenant IDs, or secrets in diff"
+
+      - 
+
+"New DB tables added to packages/schema/src/index.ts"
+
+      - 
+
+"pnpm --filter worker db:generate run after schema changes"
+
+      - 
+
+"New provider modules registered in providers/registry.ts"
+
+      - 
+
+"wrangler.toml updated if new CF bindings added"
+
+      - 
+
+"New CF secrets documented in .env.example (keys only, no values)"
+
+      - 
+
+"PR description includes: what changed + how to test + CF preview URL"
+
+      - 
+
+"Google Doc spec updated if architecture changed"
+
+D
+
+Appendix D: Technology Stack Summary
+
+Layer
+
+Technology
+
+Rationale
+
+Voice Transport
+
+CF Voice Agent (
+
+@cloudflare/agents
+
+)
+
+WebRTC + DO session at edge — no custom signalling
+
+Session State
+
+CF Durable Objects (
+
+VaaSAgent extends AiAgent
+
+)
+
+Stateful WebSocket/WebRTC sessions at edge PoP
+
+Edge Compute
+
+Cloudflare Workers (TypeScript)
+
+300+ PoPs, <1ms cold start, CF ecosystem native
+
+Frontend
+
+Next.js 15 App Router on CF Pages
+
+SSR + edge rendering, auto preview deploys
+
+UI Components
+
+shadcn/ui + Tailwind CSS v4
+
+Accessible, unstyled primitives + utility CSS
+
+Animations
+
+Framer Motion
+
+60fps declarative animations for voice waveforms
+
+Database
+
+Neon Postgres (serverless HTTP driver)
+
+Only Postgres driver compatible with CF Workers
+
+ORM
+
+Drizzle ORM
+
+Type-safe, CF Workers compatible — Prisma is NOT
+
+Vector Store (MVP)
+
+Cloudflare Vectorize
+
+CF-native, free 5M vectors, hybrid search, zero ops
+
+Vector Store (Prod)
+
+Qdrant (self-hosted / cloud)
+
+Advanced HNSW tuning, INT8 quantization, scale
+
+Embeddings
+
+CF Workers AI — BGE-M3
+
+Free tier, multilingual (Urdu support), CF-native
+
+Cache
+
+Cloudflare KV
+
+Global edge cache for tenant config, BYOK keys
+
+Storage
+
+Cloudflare R2
+
+Zero egress cost for documents and media
+
+Queue
+
+Cloudflare Queues
+
+Analytics events, document processing — no external MQ
+
+AI Proxy
+
+Cloudflare AI Gateway
+
+Unified logging, semantic caching, rate limiting
+
+Default LLM Voice
+
+Gemini 2.0 Flash Live
+
+Best cost/latency/Urdu quality for Pakistan market
+
+Default STT (3-stage)
+
+Deepgram Nova-3
+
+Best streaming latency, Urdu beta improving
+
+Default TTS (3-stage)
+
+Google Chirp HD
+
+Best Urdu TTS quality available
+
+Auth (Production)
+
+Clerk
+
+Google SSO, multi-tenant teams, CF Workers SDK
+
+Billing (Production)
+
+Stripe
+
+Usage-based + subscription, PKR currency support
+
+Monorepo
+
+Turborepo + pnpm workspaces
+
+Fast incremental builds, shared packages
+
+CI/CD
+
+GitHub Actions + Wrangler Action
+
+Auto preview deploys per PR, main → production gate
+
+Collaboration
+
+Google Docs (spec) + GitHub Issues (tasks)
+
+Google ecosystem for docs; GitHub for code-linked tasks
+
+Issue Mirror
+
+GitHub Issues → Google Sheets (via Actions)
+
+Stakeholder visibility without leaving Google ecosystem
+
+Notifications
+
+GitHub webhooks → Google Chat Spaces
+
+PR/deploy/issue updates in Google Chat
+
+Testing
+
+Vitest (unit) + CF Preview (integration)
+
+No local CF testing — preview envs for all integration
+
+E
+
+Appendix E: Google Ecosystem Collaboration Guide
+
+E.1 Workspace Structure (Google Drive)
+
+Google Drive: VaaS Project/
+├── 📄 Architecture Spec v3.0 (this document — Google Doc)
+├── 📄 Decision Log (ADRs)
+├── 📄 Meeting Notes/
+├── 📊 Cost Analysis (Google Sheets)
+├── 📊 Issue Tracker Mirror (GitHub → Sheets sync)
+├── 📊 Sprint Board (Google Sheets kanban)
+├── 🖼️  Architecture Diagrams (Google Drawings / Lucidchart)
+├── 📁 Provider Research/
+└── 📁 Client Proposals/
+
+E.2 GitHub → Google Chat Integration
+
+# .github/workflows/notify-chat.yml
+
+name
+
+: Notify Google Chat
+
+on
+
+:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, closed, merged]
+  deployment_status: {}
+
+jobs
+
+:
+  
+
+notify
+
+:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send to Google Chat Space
+        run: |
+          curl -X POST 
+
+"${{ secrets.GOOGLE_CHAT_WEBHOOK }}"
+
+ \
+            -H 
+
+'Content-Type: application/json'
+
+ \
+            -d 
+
+'{
+              "text": "🚀 *VaaS Update*\n${{ github.event_name }}: ${{ github.event.pull_request.title || github.event.head_commit.message }}\nBy: ${{ github.actor }}\nURL: ${{ github.event.pull_request.html_url || github.event.head_commit.url }}"
+            }'
+
+E.3 GitHub Issues → Google Sheets Sync
+
+# .github/workflows/sync-issues-sheets.yml
+
+name
+
+: Sync Issues to Google Sheets
+
+on
+
+:
+  issues:
+    types: [opened, closed, labeled, assigned]
+
+jobs
+
+:
+  
+
+sync
+
+:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync to Sheets
+        uses: actions/github-script@v7
+        with:
+          script: |
+            
+
+// Call Google Sheets API via service account
+
+            
+
+// Append/update row for this issue
+
+            
+
+const
+
+ { google } = require(
+
+'googleapis'
+
+);
+            
+
+const
+
+ issue = context.payload.issue;
+            
+
+// ... sheets.spreadsheets.values.append()
+
+        env:
+          SHEETS_ID: ${{ secrets.GOOGLE_SHEETS_ISSUE_TRACKER_ID }}
+          GOOGLE_SA_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_KEY }}
+
+E.4 How to Publish Updated HTML from Google Docs
+
+Edit the spec in Google Docs (primary editing surface)
+
+When a milestone is reached: 
+
+File → Download → Web Page (.html, zipped)
+
+Unzip, copy the HTML content, commit to 
+
+/docs/spec.html
+
+ in the GitHub repo
+
+GitHub Pages auto-publishes from 
+
+/docs
+
+ folder on the main branch
+
+The published URL becomes the permanent shareable link for stakeholders
+
+💬
+
+Commenting Protocol
+
+All spec reviews happen in Google Docs using
+      
+
+Insert → Comment
+
+ (
+
+Ctrl+Alt+M
+
+ / 
+
+⌘+Option+M
+
+).
+      Resolved comments are archived in the doc.
+      Architecture Decision Records (ADRs) are logged in the
+      
+
+Decision Log
+
+ Google Doc and referenced in commit messages
+      as 
+
+ADR-NNN
+
+. GitHub Issues are used only for
+      implementation-level tasks with code linkage.
+
+E.5 Recommended Google Workspace Apps
+
+Purpose
+
+Tool
+
+Notes
+
+Spec & documentation
+
+Google Docs
+
+Primary collab surface, inline comments
+
+Cost & data analysis
+
+Google Sheets
+
+Cost calculator, issue mirror, sprint board
+
+Architecture diagrams
+
+Google Drawings / Lucidchart add-on
+
+Embedded in Docs
+
+Presentations
+
+Google Slides
+
+Investor / client demos
+
+Team communication
+
+Google Chat Spaces
+
+Channels: #architecture, #deployments, #daily
+
+Video walkthroughs
+
+Google Meet + Record
+
+Architecture reviews, stored in Drive
+
+Issue tracking
+
+GitHub Issues + Sheets mirror
+
+Engineers use GitHub; stakeholders use Sheets
+
+Code & CI/CD
+
+GitHub
+
+Source of truth for code and deployments
+
+AI pair programming
+
+Google Antigravity IDE 2.0
+
+With harness prompt + skills from Appendix B/C
+
+    VaaS Architecture & Implementation Specification v3.0
+
+    Confidential · 07 June 2026
+
+    Canonical version: Google Docs (link in Google Chat 
+
+#vaas-architecture
+
+)
+
+    Published version: GitHub Pages /docs/spec.html
+  
+
